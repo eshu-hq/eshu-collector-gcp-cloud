@@ -57,7 +57,7 @@ func (c LiveClient) FetchTagPage(ctx context.Context, req TagRequest) (TagPage, 
 
 	attempts := c.maxAttempts()
 	for attempt := 1; attempt <= attempts; attempt++ {
-		page, retryable, err := c.fetchTagAttempt(ctx, endpoint, sourceURI, req.SourceKind, token)
+		page, retryable, err := c.fetchTagAttempt(ctx, endpoint, sourceURI, req.SourceKind, token, req.Scope.QuotaProjectID)
 		if err == nil {
 			return page, nil
 		}
@@ -83,6 +83,7 @@ func (c LiveClient) fetchTagAttempt(
 	sourceURI string,
 	sourceKind string,
 	token *oauth2.Token,
+	scopeQuotaProjectID string,
 ) (TagPage, bool, error) {
 	attemptCtx, cancel := context.WithTimeout(ctx, c.requestTimeout())
 	defer cancel()
@@ -91,6 +92,9 @@ func (c LiveClient) fetchTagAttempt(
 		return TagPage{}, false, errors.New("build gcp live tag request")
 	}
 	token.SetAuthHeader(httpReq)
+	if quotaProject := firstNonEmpty(strings.TrimSpace(c.QuotaProjectID), strings.TrimSpace(scopeQuotaProjectID)); quotaProject != "" {
+		httpReq.Header.Set("x-goog-user-project", quotaProject)
+	}
 
 	resp, err := c.httpClient().Do(httpReq)
 	if err != nil {

@@ -63,7 +63,7 @@ func TestGenerationBuildEmitsIAMPolicyObservationsForBindings(t *testing.T) {
 	var viewer Envelope
 	for _, env := range envelopes {
 		payload := fmt.Sprintf("%#v", env.Payload)
-		for _, forbidden := range []string{"serviceAccount:workload-reader", "group:platform-operators", "etag-iam-1", "request.time"} {
+		for _, forbidden := range []string{"group:platform-operators", "etag-iam-1", "request.time"} {
 			if strings.Contains(payload, forbidden) {
 				t.Fatalf("raw IAM value leaked in %s payload: %s", env.FactKind, payload)
 			}

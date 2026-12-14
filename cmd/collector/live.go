@@ -157,6 +157,33 @@ func parseLiveScope(entry map[string]any) (gcpruntime.ScopeConfig, error) {
 		}
 		*field.target = strings.TrimSpace(value)
 	}
+	families, err := nestedOptionalStringSlice(entry, "content_families")
+	if err != nil {
+		return gcpruntime.ScopeConfig{}, err
+	}
+	if len(families) > 0 {
+		scope.ContentFamilies = families
+	}
+	for _, field := range []struct {
+		key    string
+		target *bool
+	}{
+		{"direct_tags_enabled", &scope.DirectTagsEnabled},
+		{"effective_tags_enabled", &scope.EffectiveTagsEnabled},
+	} {
+		value, present, err := nestedOptionalBool(entry, field.key)
+		if err != nil {
+			return gcpruntime.ScopeConfig{}, err
+		}
+		if present {
+			*field.target = value
+		}
+	}
+	quota, _, err := nestedOptionalString(entry, "quota_project_id")
+	if err != nil {
+		return gcpruntime.ScopeConfig{}, err
+	}
+	scope.QuotaProjectID = strings.TrimSpace(quota)
 	// FencingToken arrives on the host claim at collect time; the parse
 	// plants the smallest positive placeholder so the static shape always
 	// validates before the claim re-fences the scope.
@@ -192,9 +219,20 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 	for ref := range credentialRefs {
 		credentialRef = ref
 	}
-	// Service-account ADC is its own quota consumer, so no quota project is
-	// configured; user-credential ADC resolves it from the environment.
-	client, err := gcpruntime.NewADCLiveClient(context.Background(), credentialRef, "")
+	quotaProjects := map[string]bool{}
+	for _, scope := range plan.live.Scopes {
+		if strings.TrimSpace(scope.QuotaProjectID) != "" {
+			quotaProjects[strings.TrimSpace(scope.QuotaProjectID)] = true
+		}
+	}
+	if len(quotaProjects) > 1 {
+		return terminalResult(plan.claim, observedAt, "multi-quota-project-activations-unsupported"), "", nil
+	}
+	var quotaProjectID string
+	for id := range quotaProjects {
+		quotaProjectID = id
+	}
+	client, err := gcpruntime.NewADCLiveClient(context.Background(), credentialRef, quotaProjectID)
 	if err != nil {
 		return terminalResult(plan.claim, observedAt, "live-credential-unavailable"), "", nil
 	}
@@ -203,10 +241,11 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 		Scopes:              plan.live.Scopes,
 	}
 	source := &gcpruntime.Source{
-		Config:       config,
-		Provider:     client,
-		TagProvider:  client,
-		RedactionKey: key,
+		Config:             config,
+		Provider:           client,
+		TagProvider:        client,
+		RedactionKey:       key,
+		MaxRecordsPerScope: plan.live.Limits.MaxRecordsPerClaim,
 	}
 	// The host validates the returned generation against the claim it
 	// issued: an unbound drain echoes a derived digest and fails every run
@@ -226,14 +265,17 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 	return collectSnapshotResult(plan.claim, merged, plan.live.Limits, plan.live.PreviousDigest, observedAt)
 }
 
-// drainLiveSnapshots drains every scope snapshot from a live source and
-// merges the envelopes into one claim snapshot. A drain that yields nothing
-// or exceeds the record budget reports a terminal reason instead of an
-// empty or oversized complete result.
+// drainLiveSnapshots drains scope snapshots incrementally, checking record
+// and byte budgets as each snapshot arrives. Hitting a budget truncates to
+// the limit and returns a partial snapshot instead of a terminal result, so
+// one oversized scope cannot discard all evidence. An empty drain stays
+// terminal.
 func drainLiveSnapshots(ctx context.Context, source *gcpruntime.Source, limits ResourceUse) (gcpruntime.CollectedSnapshot, string, error) {
 	var envelopes []gcpcloud.Envelope
 	var first gcpruntime.CollectedSnapshot
 	partial := false
+	byteCount := 0
+drain:
 	for {
 		snapshot, ok, err := source.Next(ctx)
 		if err != nil {
@@ -246,17 +288,27 @@ func drainLiveSnapshots(ctx context.Context, source *gcpruntime.Source, limits R
 			first = snapshot
 		}
 		partial = partial || snapshot.Partial
-		envelopes = append(envelopes, snapshot.Envelopes...)
+		for _, envelope := range snapshot.Envelopes {
+			if limits.MaxRecordsPerClaim > 0 && len(envelopes) >= limits.MaxRecordsPerClaim {
+				partial = true
+				break drain
+			}
+			size := gcpruntime.EnvelopeBytes(envelope)
+			if limits.MaxPageBytes > 0 && len(envelopes) > 0 && byteCount+size > limits.MaxPageBytes {
+				partial = true
+				break drain
+			}
+			byteCount += size
+			envelopes = append(envelopes, envelope)
+		}
 	}
 	if len(envelopes) == 0 {
 		return gcpruntime.CollectedSnapshot{}, "live-scope-empty", nil
 	}
-	if len(envelopes) > limits.MaxRecordsPerClaim {
-		return gcpruntime.CollectedSnapshot{}, "fact-budget-exceeded", nil
-	}
 	merged := first
 	merged.Envelopes = envelopes
 	merged.Partial = partial
+	merged.Generation.FreshnessHint = gcpruntime.ContentDigest(envelopes)
 	return merged, "", nil
 }
 
@@ -354,5 +406,70 @@ func nestedOptionalNumber(config map[string]any, keys ...string) (int, bool, err
 		return int(number), true, nil
 	default:
 		return 0, true, fmt.Errorf("config %q must be a number", strings.Join(keys, "."))
+	}
+}
+
+func nestedOptionalBool(config map[string]any, keys ...string) (bool, bool, error) {
+	var current any = config
+	for _, key := range keys {
+		m, ok := current.(map[string]any)
+		if !ok {
+			if current != nil {
+				return false, true, fmt.Errorf("config %q must be an object", strings.Join(keys, "."))
+			}
+			return false, false, nil
+		}
+		current, ok = m[key]
+		if !ok {
+			return false, false, nil
+		}
+	}
+	b, ok := current.(bool)
+	if !ok {
+		return false, true, fmt.Errorf("config %q must be a boolean", strings.Join(keys, "."))
+	}
+	return b, true, nil
+}
+
+func nestedOptionalStringSlice(config map[string]any, keys ...string) ([]string, error) {
+	var current any = config
+	for _, key := range keys {
+		m, ok := current.(map[string]any)
+		if !ok {
+			if current != nil {
+				return nil, fmt.Errorf("config %q must be an object", strings.Join(keys, "."))
+			}
+			return nil, nil
+		}
+		current, ok = m[key]
+		if !ok {
+			return nil, nil
+		}
+	}
+	switch typed := current.(type) {
+	case string:
+		if strings.TrimSpace(typed) == "" {
+			return nil, nil
+		}
+		parts := strings.Split(typed, ",")
+		out := make([]string, 0, len(parts))
+		for _, part := range parts {
+			out = append(out, strings.TrimSpace(part))
+		}
+		return out, nil
+	case []any:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			s, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("config %q must list strings", strings.Join(keys, "."))
+			}
+			out = append(out, strings.TrimSpace(s))
+		}
+		return out, nil
+	case []string:
+		return append([]string(nil), typed...), nil
+	default:
+		return nil, fmt.Errorf("config %q must be a string or list of strings", strings.Join(keys, "."))
 	}
 }

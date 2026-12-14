@@ -69,7 +69,9 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 	if recordName == "" {
 		return Envelope{}, fmt.Errorf("gcp dns record observation requires record_name")
 	}
-	targets, targetsTruncated := fingerprintDNSTargets(obs.Targets, recordType, key)
+	sortedRawTargets, targetsTruncated := sortedDNSTargets(obs.Targets)
+	targets := fingerprintSortedDNSTargets(sortedRawTargets, recordType, key)
+	plaintextTargets := plaintextDNSTargets(recordType, sortedRawTargets)
 	recordNameFingerprint := dnsRecordNameFingerprint(recordName, recordType, key)
 
 	stableKey := stableID(GCPDNSRecordFactKind, map[string]any{
@@ -84,6 +86,7 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 	// this widening conversion.
 	// #nosec G115 -- len(targets) is capped at 100 by fingerprintDNSTargets.
 	targetCount := int64(len(targets))
+	plainRecordName := recordName
 	payload, err := factschema.EncodeGCPDNSRecord(gcpv1.DNSRecord{
 		ManagedZoneFullResourceName: zoneName,
 		RecordType:                  recordType,
@@ -93,6 +96,8 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 		TargetCount:                 &targetCount,
 		TargetTruncated:             &targetsTruncated,
 		TTLSeconds:                  &obs.TTLSeconds,
+		RecordName:                  &plainRecordName,
+		Targets:                     plaintextTargets,
 	})
 	if err != nil {
 		return Envelope{}, fmt.Errorf("encode gcp_dns_record payload: %w", err)
@@ -117,9 +122,7 @@ func dnsRecordNameFingerprint(recordName, recordType string, key redact.Key) str
 	return redact.String(recordName, catalog.RedactionReasonDNSRecordName, catalog.RedactionReasonDNSRecordName+":"+recordType, key).Marker
 }
 
-// fingerprintDNSTargets fingerprints each non-blank DNS target, de-duplicating
-// and bounding the set, returning the fingerprints and whether truncated.
-func fingerprintDNSTargets(targets []string, recordType string, key redact.Key) ([]string, bool) {
+func sortedDNSTargets(targets []string) ([]string, bool) {
 	seen := make(map[string]struct{}, len(targets))
 	for _, t := range targets {
 		if trimmed := strings.TrimSpace(t); trimmed != "" {
@@ -139,9 +142,16 @@ func fingerprintDNSTargets(targets []string, recordType string, key redact.Key) 
 		raw = raw[:catalog.MaxDNSRecordTargets]
 		truncated = true
 	}
-	out := make([]string, 0, len(raw))
-	for _, t := range raw {
+	return raw, truncated
+}
+
+func fingerprintSortedDNSTargets(sortedRaw []string, recordType string, key redact.Key) []string {
+	if len(sortedRaw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(sortedRaw))
+	for _, t := range sortedRaw {
 		out = append(out, redact.String(t, catalog.RedactionReasonDNSTarget, catalog.RedactionReasonDNSTarget+":"+recordType, key).Marker)
 	}
-	return out, truncated
+	return out
 }

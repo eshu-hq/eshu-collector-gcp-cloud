@@ -51,17 +51,21 @@ func TestGenerationBuildEmitsDNSRecordObservationsForRecordSets(t *testing.T) {
 	}
 
 	dns := firstFactKind(t, envelopes, GCPDNSRecordFactKind)
+	// Plaintext structural DNS values are intentional in record_name/targets
+	// (rc.25 additive fields); they must never appear in a source ref.
 	for _, env := range envelopes {
-		payload := fmt.Sprintf("%#v", env.Payload)
 		sourceRef := fmt.Sprintf("%#v", env.SourceRef)
 		for _, forbidden := range []string{"svc.internal.example.", "backend.internal.example.", "fallback.internal.example."} {
-			if strings.Contains(payload, forbidden) {
-				t.Fatalf("raw DNS value leaked in %s payload: %s", env.FactKind, payload)
-			}
 			if strings.Contains(sourceRef, forbidden) {
 				t.Fatalf("raw DNS value leaked in %s source ref: %s", env.FactKind, sourceRef)
 			}
 		}
+	}
+	if dns.Payload["record_name"] != "svc.internal.example." {
+		t.Fatalf("record_name = %#v, want plaintext svc.internal.example.", dns.Payload["record_name"])
+	}
+	if plain, ok := dns.Payload["targets"].([]string); !ok || len(plain) != 2 {
+		t.Fatalf("targets = %#v, want two plaintext targets", dns.Payload["targets"])
 	}
 	if dns.Payload["record_type"] != "CNAME" {
 		t.Fatalf("record_type = %#v, want CNAME", dns.Payload["record_type"])

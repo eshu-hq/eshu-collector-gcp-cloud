@@ -31,6 +31,10 @@ type ImageReferenceObservation struct {
 	ImageDigest string
 	// ContainerName is the raw container name; it is fingerprinted, never raw.
 	ContainerName string
+	// SourceKind names the runtime that reported the image (cloud_run, gke, gce, cloud_functions).
+	SourceKind string
+	// WorkloadName is the plaintext workload name running the image.
+	WorkloadName string
 	// UpdateTime is the read/update time.
 	UpdateTime time.Time
 	// SourceRecordID overrides the default record id.
@@ -79,6 +83,13 @@ func NewImageReferenceEnvelope(obs ImageReferenceObservation, key redact.Key) (E
 	})
 
 	projectID := strings.TrimSpace(ProjectIDFromFullName(owningName))
+	var sourceKindPtr, workloadPtr *string
+	if v := strings.TrimSpace(obs.SourceKind); v != "" {
+		sourceKindPtr = &v
+	}
+	if v := strings.TrimSpace(obs.WorkloadName); v != "" && !IsSensitiveText(v) {
+		workloadPtr = &v
+	}
 	payload, err := factschema.EncodeGCPImageReference(gcpv1.ImageReference{
 		OwningFullResourceName: owningName,
 		TagDigestConfidence:    confidence,
@@ -86,6 +97,8 @@ func NewImageReferenceEnvelope(obs ImageReferenceObservation, key redact.Key) (E
 		ImageReference:         &imageReference,
 		ImageDigest:            &imageDigest,
 		RedactionPolicyVersion: stringPtr(catalog.RedactionPolicyVersion),
+		SourceKind:             sourceKindPtr,
+		WorkloadName:           workloadPtr,
 	})
 	if err != nil {
 		return Envelope{}, fmt.Errorf("encode gcp_image_reference payload: %w", err)

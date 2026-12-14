@@ -112,7 +112,7 @@ func (c LiveClient) FetchPage(ctx context.Context, req PageRequest) (gcpcloud.As
 
 	attempts := c.maxAttempts()
 	for attempt := 1; attempt <= attempts; attempt++ {
-		page, retryable, err := c.fetchAttempt(ctx, endpoint, token)
+		page, retryable, err := c.fetchAttempt(ctx, endpoint, token, req.Scope.QuotaProjectID)
 		if err == nil {
 			return page, nil
 		}
@@ -135,6 +135,7 @@ func (c LiveClient) fetchAttempt(
 	ctx context.Context,
 	endpoint string,
 	token *oauth2.Token,
+	scopeQuotaProjectID string,
 ) (gcpcloud.AssetsListPage, bool, error) {
 	attemptCtx, cancel := context.WithTimeout(ctx, c.requestTimeout())
 	defer cancel()
@@ -143,7 +144,7 @@ func (c LiveClient) fetchAttempt(
 		return gcpcloud.AssetsListPage{}, false, errors.New("build gcp live assets.list request")
 	}
 	token.SetAuthHeader(httpReq)
-	if quotaProject := strings.TrimSpace(c.QuotaProjectID); quotaProject != "" {
+	if quotaProject := firstNonEmpty(strings.TrimSpace(c.QuotaProjectID), strings.TrimSpace(scopeQuotaProjectID)); quotaProject != "" {
 		httpReq.Header.Set("x-goog-user-project", quotaProject)
 	}
 

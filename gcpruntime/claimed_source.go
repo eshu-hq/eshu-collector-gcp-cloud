@@ -126,8 +126,7 @@ func (s *Source) scopeForClaim(claim sdkcollector.Claim) (ScopeConfig, error) {
 		return ScopeConfig{}, fmt.Errorf("claimed GCP source_run_id must match generation_id")
 	}
 
-	for _, candidate := range s.Config.Scopes {
-		resolved := candidate.withDefaults()
+	for _, resolved := range s.Config.resolvedScopes() {
 		if resolved.ScopeID != scopeID {
 			continue
 		}

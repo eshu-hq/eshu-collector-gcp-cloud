@@ -97,6 +97,7 @@ func NewIAMPolicyObservationEnvelope(obs IAMPolicyObservation, key redact.Key) (
 		Role:                 role,
 		ProjectID:            &projectID,
 		Members:              members,
+		MemberPrincipals:     NonPIIMemberPrincipals(obs.Members),
 		ConditionPresent:     &obs.ConditionPresent,
 		ConditionFingerprint: &conditionFingerprint,
 	})

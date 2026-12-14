@@ -13,7 +13,11 @@ live fields below.
 | `scopes[].parent_scope_id` | Yes | None | Organization number, folder number, or project ID |
 | `scopes[].credential_ref` | Yes | None | Name of the read-only credential; never a secret value |
 | `scopes[].asset_type_family` | No | `mixed` | Asset family shard for the scope |
-| `scopes[].content_family` | No | `resource` | CAI content family shard |
+| `scopes[].content_family` | No | `resource` | Single CAI content family shard (legacy form) |
+| `scopes[].content_families` | No | `resource` | Multiple CAI content families (`RESOURCE`, `IAM_POLICY`, `RELATIONSHIP`); expands to one shard per family and takes precedence over `content_family` |
+| `scopes[].direct_tags_enabled` | No | `false` | Read directly attached Resource Manager tags |
+| `scopes[].effective_tags_enabled` | No | `false` | Read inherited and effective Resource Manager tags |
+| `scopes[].quota_project_id` | No | Empty | Project sent as `x-goog-user-project` on CAI and tag requests |
 | `scopes[].location_bucket` | No | `global` | Location shard |
 | `source.input` | No | Flag default `testdata/complete.json` | Fixture file to read instead of Google Cloud |
 | `source.sourceURI` | No | `https://example.invalid/source/gcp-cloud` | Credential-free source address recorded on facts |

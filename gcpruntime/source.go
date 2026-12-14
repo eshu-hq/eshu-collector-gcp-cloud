@@ -52,6 +52,13 @@ type Source struct {
 	Logger *slog.Logger
 	// Clock supplies the observation time. Optional; nil uses time.Now.
 	Clock func() time.Time
+	// MaxPagesPerScope bounds pages drained per scope; zero is unbounded.
+	// Exceeding it yields a partial snapshot with a quota warning.
+	MaxPagesPerScope int
+	// MaxRecordsPerScope bounds resources accumulated per scope; zero is unbounded.
+	MaxRecordsPerScope int
+	// MaxBytesPerScope bounds estimated resource bytes per scope; zero is unbounded.
+	MaxBytesPerScope int64
 
 	scopeIndex int
 	drained    bool
@@ -133,9 +140,7 @@ func (s *Source) collectScope(ctx context.Context, scopeCfg ScopeConfig) (Collec
 	s.logScope(ctx, scopeCfg, generation)
 
 	scopeValue, generationValue := s.scopeAndGeneration(scopeCfg, generationID, observedAt)
-	// The wire partial flag mirrors the claim status above: a scope that
-	// yields coverage warnings is partial, so the SDK Result carries the
-	// warning Status instead of reporting complete.
+	generationValue.FreshnessHint = ContentDigest(envelopes)
 	return CollectedSnapshot{Scope: scopeValue, Generation: generationValue, Envelopes: envelopes, Partial: generation.WarningCount() > 0}, nil
 }
 
@@ -176,6 +181,8 @@ func (s *Source) drainPages(
 ) ([]gcpcloud.ResourceObservation, error) {
 	token := ""
 	resources := map[string]gcpcloud.ResourceObservation{}
+	pageCount := 0
+	var byteCount int64
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -199,7 +206,9 @@ func (s *Source) drainPages(
 			return nil, fmt.Errorf("fetch gcp page for parent scope kind %q: %w", scopeCfg.ParentScopeKind, err)
 		}
 		s.recordPage(ctx, scopeCfg.ParentScopeKind)
+		pageCount++
 		generation.ObserveReadTime(page.ReadTime)
+		byteCount += pageByteEstimate(page.Resources)
 		stampSourceURI(page.Resources, scopeCfg)
 		if addErr := generation.AddPage(page.Resources); addErr != nil {
 			return nil, fmt.Errorf("accumulate gcp page for parent scope kind %q: %w", scopeCfg.ParentScopeKind, addErr)
@@ -210,10 +219,51 @@ func (s *Source) drainPages(
 				resources[key] = resource
 			}
 		}
+		if s.budgetExceeded(pageCount, len(resources), byteCount) && page.NextPageToken != "" {
+			generation.AddWarning(s.budgetWarning(scopeCfg, generation))
+			s.recordWarning(ctx, catalog.WarningKindQuota, catalog.OutcomePartial)
+			return resourceList(resources), nil
+		}
 		token = page.NextPageToken
 		if token == "" {
 			return resourceList(resources), nil
 		}
+	}
+}
+
+func (s *Source) budgetExceeded(pages, records int, bytes int64) bool {
+	if s.MaxPagesPerScope > 0 && pages >= s.MaxPagesPerScope {
+		return true
+	}
+	if s.MaxRecordsPerScope > 0 && records >= s.MaxRecordsPerScope {
+		return true
+	}
+	if s.MaxBytesPerScope > 0 && bytes >= s.MaxBytesPerScope {
+		return true
+	}
+	return false
+}
+
+func pageByteEstimate(resources []gcpcloud.ResourceObservation) int64 {
+	var total int64
+	for _, r := range resources {
+		total += int64(len(r.Name) + len(r.AssetType) + len(r.DisplayName) + len(r.State) + len(r.Location))
+		for k, v := range r.Labels {
+			total += int64(len(k) + len(v))
+		}
+	}
+	return total
+}
+
+func (s *Source) budgetWarning(scopeCfg ScopeConfig, generation *gcpcloud.Generation) gcpcloud.WarningObservation {
+	_ = scopeCfg
+	return gcpcloud.WarningObservation{
+		Boundary:    generation.Boundary(),
+		WarningKind: catalog.WarningKindQuota,
+		Outcome:     catalog.OutcomePartial,
+		Reason:      "streaming budget exceeded during paging",
+		Retryable:   true,
+		SourceURI:   "cai://assets.list",
 	}
 }
 
@@ -242,8 +292,7 @@ func (s *Source) staleGeneration(
 	s.recordClaim(ctx, catalog.ClaimStatusPartial)
 
 	scopeValue, generationValue := s.scopeAndGeneration(scopeCfg, generationID, observedAt)
-	// A fencing rejection yields only the stale warning: the snapshot is
-	// partial, matching the partial claim recorded above.
+	generationValue.FreshnessHint = ContentDigest([]gcpcloud.Envelope{envelope})
 	return CollectedSnapshot{Scope: scopeValue, Generation: generationValue, Envelopes: []gcpcloud.Envelope{envelope}, Partial: true}, nil
 }
 
@@ -309,6 +358,7 @@ func (s *Source) scopeAndGeneration(
 			"parent_scope_kind":     string(scopeCfg.ParentScopeKind),
 			"asset_type_family":     scopeCfg.AssetTypeFamily,
 			"content_family":        scopeCfg.ContentFamily,
+			"content_families":      strings.Join(scopeCfg.ContentFamilies, ","),
 			"location_bucket":       scopeCfg.LocationBucket,
 		},
 	}
