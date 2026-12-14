@@ -300,13 +300,14 @@ drain:
 			}
 		}
 	}
-	if len(merger.envelopes) == 0 {
+	envelopes := merger.result()
+	if len(envelopes) == 0 {
 		return gcpruntime.CollectedSnapshot{}, "live-scope-empty", nil
 	}
 	merged := first
-	merged.Envelopes = merger.envelopes
+	merged.Envelopes = envelopes
 	merged.Partial = partial
-	merged.Generation.FreshnessHint = gcpruntime.ContentDigest(merger.envelopes)
+	merged.Generation.FreshnessHint = gcpruntime.ContentDigest(envelopes)
 	return merged, "", nil
 }
 

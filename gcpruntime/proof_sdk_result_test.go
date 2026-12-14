@@ -137,6 +137,75 @@ func TestToSDKResultAlignsSourceRefScopeIDToClaim(t *testing.T) {
 	}
 }
 
+// TestToSDKResultAlignsClaimGenerationAndFactKeyForValidator proves that
+// ToSDKResult aligns SourceRef.ScopeID (exact, untrimmed), SourceRef.GenerationID
+// (to claim.GenerationID), and SourceRef.FactKey (to envelope.StableFactKey) so
+// mismatched shard metadata still passes sdk.NewValidator().ValidateResult.
+func TestToSDKResultAlignsClaimGenerationAndFactKeyForValidator(t *testing.T) {
+	t.Parallel()
+
+	source := proof8856LiveSource(t)
+	collected, ok, err := source.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("Next() ok=%v err=%v", ok, err)
+	}
+	// Mutate envelopes to carry mismatched shard GenerationID and FactKey.
+	var resourceEnvelopes []gcpcloud.Envelope
+	for _, env := range collected.Envelopes {
+		if env.FactKind != gcpcloud.GCPCloudResourceFactKind {
+			continue
+		}
+		env.SourceRef.ScopeID = "gcp:project:other-shard:mixed:iam_policy:global"
+		env.SourceRef.GenerationID = "gen-stale-shard"
+		env.SourceRef.FactKey = "stale-fact-key"
+		resourceEnvelopes = append(resourceEnvelopes, env)
+	}
+	if len(resourceEnvelopes) == 0 {
+		t.Fatal("proof snapshot contained no gcp_cloud_resource envelopes")
+	}
+	collected.Envelopes = resourceEnvelopes
+	collected.Generation.GenerationID = "gen-claim-aligned"
+
+	claim := proofClaim(collected.Scope, collected.Generation, 7)
+	claim.Scope.ID = "gcp:project:parity-proj:mixed:resource:global"
+	claim.GenerationID = "gen-claim-aligned"
+
+	result, err := ToSDKResult(claim, collected)
+	if err != nil {
+		t.Fatalf("ToSDKResult() error = %v", err)
+	}
+	for i, fact := range result.Facts {
+		if fact.SourceRef.ScopeID != claim.Scope.ID {
+			t.Fatalf("fact[%d] source_ref.scope_id = %q, want %q", i, fact.SourceRef.ScopeID, claim.Scope.ID)
+		}
+		if fact.SourceRef.GenerationID != claim.GenerationID {
+			t.Fatalf("fact[%d] source_ref.generation_id = %q, want %q", i, fact.SourceRef.GenerationID, claim.GenerationID)
+		}
+		if fact.SourceRef.FactKey != fact.StableKey {
+			t.Fatalf("fact[%d] source_ref.fact_key = %q, want stable_key %q", i, fact.SourceRef.FactKey, fact.StableKey)
+		}
+	}
+
+	report, err := sdkcollector.NewValidator(proofManifest().Contract()).ValidateResult(result)
+	if err != nil {
+		t.Fatalf("sdk.Validator.ValidateResult failed: %v", err)
+	}
+	if report.FactCount != len(resourceEnvelopes) || report.DuplicateCount != 0 {
+		t.Fatalf("ValidateResult report = (facts=%d, dups=%d), want (%d, 0)", report.FactCount, report.DuplicateCount, len(resourceEnvelopes))
+	}
+
+	// Exact untrimmed ScopeID preservation when claim.Scope.ID has surrounding whitespace.
+	paddedClaim := claim
+	paddedClaim.Scope.ID = " " + claim.Scope.ID + " "
+	paddedResult, err := ToSDKResult(paddedClaim, collected)
+	if err != nil {
+		t.Fatalf("ToSDKResult(padded) error = %v", err)
+	}
+	if paddedResult.Facts[0].SourceRef.ScopeID != paddedClaim.Scope.ID {
+		t.Fatalf("padded source_ref.scope_id = %q, want exact %q", paddedResult.Facts[0].SourceRef.ScopeID, paddedClaim.Scope.ID)
+	}
+}
+
 // TestExtractedPartialScopeMapsToPartialResult proves the documented
 // forbidden/partial mapping end to end: a warning-bearing scope marks its
 // snapshot partial, and ToSDKResult converts that into a partial Result with

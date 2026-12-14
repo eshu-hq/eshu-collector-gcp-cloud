@@ -40,6 +40,8 @@ type scopedResourceEnvelopeKey struct {
 type liveEnvelopeMerger struct {
 	limits        ResourceUse
 	envelopes     []gcpcloud.Envelope
+	removed       []bool
+	activeCount   int
 	byteCount     int
 	warningIndex  map[factEnvelopeKey]int
 	resourceIndex map[scopedResourceEnvelopeKey]int
@@ -55,20 +57,39 @@ func newLiveEnvelopeMerger(limits ResourceUse) *liveEnvelopeMerger {
 	}
 }
 
+func (m *liveEnvelopeMerger) result() []gcpcloud.Envelope {
+	if m.activeCount == len(m.envelopes) {
+		return m.envelopes
+	}
+	out := make([]gcpcloud.Envelope, 0, m.activeCount)
+	for i, env := range m.envelopes {
+		if !m.removed[i] {
+			out = append(out, env)
+		}
+	}
+	return out
+}
+
 func (m *liveEnvelopeMerger) add(parentScope string, envelope gcpcloud.Envelope) bool {
 	if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
 		key := factEnvelopeKey{factKind: envelope.FactKind, stableKey: envelope.StableFactKey}
 		if idx, exists := m.warningIndex[key]; exists {
-			oldSize := gcpruntime.EnvelopeBytes(m.envelopes[idx])
-			m.envelopes[idx] = coalesceWarningEnvelope(m.envelopes[idx], envelope)
-			m.adjustBytes(oldSize, gcpruntime.EnvelopeBytes(m.envelopes[idx]))
+			merged := coalesceWarningEnvelope(m.envelopes[idx], envelope)
+			if m.limits.MaxPageBytes > 0 {
+				oldSize := gcpruntime.EnvelopeBytes(m.envelopes[idx])
+				newSize := gcpruntime.EnvelopeBytes(merged)
+				if m.wouldExceedReplacementBudget(oldSize, newSize) {
+					return true
+				}
+				m.adjustBytes(oldSize, newSize)
+			}
+			m.envelopes[idx] = merged
 			return false
 		}
 		if m.wouldExceedBudget(envelope) {
 			return true
 		}
-		m.warningIndex[key] = len(m.envelopes)
-		m.appendEnvelope(envelope)
+		m.warningIndex[key] = m.appendEnvelope(envelope)
 		return false
 	}
 
@@ -78,84 +99,162 @@ func (m *liveEnvelopeMerger) add(parentScope string, envelope gcpcloud.Envelope)
 		stableKey:   envelope.StableFactKey,
 	}
 	if envelope.FactKind == gcpcloud.GCPCloudResourceFactKind {
-		resKey, hasResKey := resourceKeyForEnvelope(envelope)
-		var sKey scopedResourceEnvelopeKey
-		if hasResKey {
-			sKey = scopedResourceEnvelopeKey{
+		var (
+			resIdx int
+			resHit bool
+		)
+		if resKey, hasResKey := resourceKeyForEnvelope(envelope); hasResKey {
+			sKey := scopedResourceEnvelopeKey{
 				parentScope:      parentScope,
 				fullResourceName: resKey.fullResourceName,
 				assetType:        resKey.assetType,
 			}
-			if idx, exists := m.resourceIndex[sKey]; exists {
-				if preferResourceEnvelope(m.envelopes[idx], envelope) {
-					m.replaceEnvelope(parentScope, idx, envelope)
-				}
-				return false
-			}
+			resIdx, resHit = m.resourceIndex[sKey]
 		}
-		if idx, exists := m.factIndex[fKey]; exists {
-			if preferResourceEnvelope(m.envelopes[idx], envelope) {
-				m.replaceEnvelope(parentScope, idx, envelope)
+		factIdx, factHit := m.factIndex[fKey]
+		switch {
+		case resHit && factHit && resIdx != factIdx:
+			if preferResourceEnvelope(m.envelopes[resIdx], envelope) && preferResourceEnvelope(m.envelopes[factIdx], envelope) {
+				return m.replaceAndRemoveEnvelope(parentScope, resIdx, factIdx, envelope)
 			}
 			return false
+		case resHit:
+			if preferResourceEnvelope(m.envelopes[resIdx], envelope) {
+				return m.replaceEnvelope(parentScope, resIdx, envelope)
+			}
+			return false
+		case factHit:
+			if preferResourceEnvelope(m.envelopes[factIdx], envelope) {
+				return m.replaceEnvelope(parentScope, factIdx, envelope)
+			}
+			return false
+		default:
+			if m.wouldExceedBudget(envelope) {
+				return true
+			}
+			idx := m.appendEnvelope(envelope)
+			m.registerEnvelopeKeys(parentScope, idx, envelope)
+			return false
 		}
-		if m.wouldExceedBudget(envelope) {
-			return true
-		}
-		idx := len(m.envelopes)
-		m.appendEnvelope(envelope)
-		m.factIndex[fKey] = idx
-		if hasResKey {
-			m.resourceIndex[sKey] = idx
-		}
-		return false
 	}
 
 	if idx, exists := m.factIndex[fKey]; exists {
 		if preferDuplicateFactEnvelope(m.envelopes[idx], envelope) {
-			m.replaceEnvelope(parentScope, idx, envelope)
+			return m.replaceEnvelope(parentScope, idx, envelope)
 		}
 		return false
 	}
 	if m.wouldExceedBudget(envelope) {
 		return true
 	}
-	m.factIndex[fKey] = len(m.envelopes)
-	m.appendEnvelope(envelope)
+	idx := m.appendEnvelope(envelope)
+	m.registerEnvelopeKeys(parentScope, idx, envelope)
 	return false
 }
 
 func (m *liveEnvelopeMerger) wouldExceedBudget(envelope gcpcloud.Envelope) bool {
-	if m.limits.MaxRecordsPerClaim > 0 && len(m.envelopes) >= m.limits.MaxRecordsPerClaim {
+	if m.limits.MaxRecordsPerClaim > 0 && m.activeCount >= m.limits.MaxRecordsPerClaim {
 		return true
 	}
-	if m.limits.MaxPageBytes > 0 && len(m.envelopes) > 0 && m.byteCount+gcpruntime.EnvelopeBytes(envelope) > m.limits.MaxPageBytes {
+	if m.limits.MaxPageBytes > 0 && m.activeCount > 0 && m.byteCount+gcpruntime.EnvelopeBytes(envelope) > m.limits.MaxPageBytes {
 		return true
 	}
 	return false
 }
 
-func (m *liveEnvelopeMerger) appendEnvelope(envelope gcpcloud.Envelope) {
-	m.byteCount += gcpruntime.EnvelopeBytes(envelope)
-	m.envelopes = append(m.envelopes, envelope)
+func (m *liveEnvelopeMerger) wouldExceedReplacementBudget(removedBytes, newBytes int) bool {
+	if m.limits.MaxPageBytes <= 0 || newBytes <= removedBytes {
+		return false
+	}
+	return m.byteCount-removedBytes+newBytes > m.limits.MaxPageBytes
 }
 
-func (m *liveEnvelopeMerger) replaceEnvelope(parentScope string, idx int, incoming gcpcloud.Envelope) {
+func (m *liveEnvelopeMerger) appendEnvelope(envelope gcpcloud.Envelope) int {
+	idx := len(m.envelopes)
+	if m.limits.MaxPageBytes > 0 {
+		m.byteCount += gcpruntime.EnvelopeBytes(envelope)
+	}
+	m.envelopes = append(m.envelopes, envelope)
+	m.removed = append(m.removed, false)
+	m.activeCount++
+	return idx
+}
+
+func (m *liveEnvelopeMerger) replaceEnvelope(parentScope string, idx int, incoming gcpcloud.Envelope) bool {
 	existing := m.envelopes[idx]
-	oldKey := scopedFactEnvelopeKey{
-		parentScope: parentScope,
-		factKind:    existing.FactKind,
-		stableKey:   existing.StableFactKey,
+	var oldSize, newSize int
+	if m.limits.MaxPageBytes > 0 {
+		oldSize = gcpruntime.EnvelopeBytes(existing)
+		newSize = gcpruntime.EnvelopeBytes(incoming)
+		if m.wouldExceedReplacementBudget(oldSize, newSize) {
+			return true
+		}
 	}
-	delete(m.factIndex, oldKey)
-	newKey := scopedFactEnvelopeKey{
-		parentScope: parentScope,
-		factKind:    incoming.FactKind,
-		stableKey:   incoming.StableFactKey,
-	}
-	m.factIndex[newKey] = idx
-	m.adjustBytes(gcpruntime.EnvelopeBytes(existing), gcpruntime.EnvelopeBytes(incoming))
+	m.unregisterEnvelopeKeys(parentScope, existing)
 	m.envelopes[idx] = incoming
+	m.registerEnvelopeKeys(parentScope, idx, incoming)
+	if m.limits.MaxPageBytes > 0 {
+		m.adjustBytes(oldSize, newSize)
+	}
+	return false
+}
+
+func (m *liveEnvelopeMerger) replaceAndRemoveEnvelope(parentScope string, keepIdx, removeIdx int, incoming gcpcloud.Envelope) bool {
+	kept := m.envelopes[keepIdx]
+	displaced := m.envelopes[removeIdx]
+	var removedBytes, newSize int
+	if m.limits.MaxPageBytes > 0 {
+		removedBytes = gcpruntime.EnvelopeBytes(kept) + gcpruntime.EnvelopeBytes(displaced)
+		newSize = gcpruntime.EnvelopeBytes(incoming)
+		if m.wouldExceedReplacementBudget(removedBytes, newSize) {
+			return true
+		}
+	}
+	m.unregisterEnvelopeKeys(parentScope, kept)
+	m.unregisterEnvelopeKeys(parentScope, displaced)
+	m.envelopes[removeIdx] = gcpcloud.Envelope{}
+	m.removed[removeIdx] = true
+	m.activeCount--
+	m.envelopes[keepIdx] = incoming
+	m.registerEnvelopeKeys(parentScope, keepIdx, incoming)
+	if m.limits.MaxPageBytes > 0 {
+		m.adjustBytes(removedBytes, newSize)
+	}
+	return false
+}
+
+func (m *liveEnvelopeMerger) unregisterEnvelopeKeys(parentScope string, env gcpcloud.Envelope) {
+	delete(m.factIndex, scopedFactEnvelopeKey{
+		parentScope: parentScope,
+		factKind:    env.FactKind,
+		stableKey:   env.StableFactKey,
+	})
+	if env.FactKind == gcpcloud.GCPCloudResourceFactKind {
+		if resKey, ok := resourceKeyForEnvelope(env); ok {
+			delete(m.resourceIndex, scopedResourceEnvelopeKey{
+				parentScope:      parentScope,
+				fullResourceName: resKey.fullResourceName,
+				assetType:        resKey.assetType,
+			})
+		}
+	}
+}
+
+func (m *liveEnvelopeMerger) registerEnvelopeKeys(parentScope string, idx int, env gcpcloud.Envelope) {
+	m.factIndex[scopedFactEnvelopeKey{
+		parentScope: parentScope,
+		factKind:    env.FactKind,
+		stableKey:   env.StableFactKey,
+	}] = idx
+	if env.FactKind == gcpcloud.GCPCloudResourceFactKind {
+		if resKey, ok := resourceKeyForEnvelope(env); ok {
+			m.resourceIndex[scopedResourceEnvelopeKey{
+				parentScope:      parentScope,
+				fullResourceName: resKey.fullResourceName,
+				assetType:        resKey.assetType,
+			}] = idx
+		}
+	}
 }
 
 func (m *liveEnvelopeMerger) adjustBytes(oldSize, newSize int) {
@@ -174,59 +273,11 @@ func dedupeClaimEnvelopes(envelopes []gcpcloud.Envelope) []gcpcloud.Envelope {
 	if len(envelopes) < 2 {
 		return envelopes
 	}
-	out := make([]gcpcloud.Envelope, 0, len(envelopes))
-	factIndex := make(map[factEnvelopeKey]int, len(envelopes))
-	resourceIndex := make(map[resourceEnvelopeKey]int)
-
+	merger := newLiveEnvelopeMerger(ResourceUse{})
 	for _, env := range envelopes {
-		fKey := factEnvelopeKey{factKind: env.FactKind, stableKey: env.StableFactKey}
-		switch env.FactKind {
-		case gcpcloud.GCPCollectionWarningFactKind:
-			if idx, exists := factIndex[fKey]; exists {
-				out[idx] = coalesceWarningEnvelope(out[idx], env)
-				continue
-			}
-			factIndex[fKey] = len(out)
-			out = append(out, env)
-
-		case gcpcloud.GCPCloudResourceFactKind:
-			resKey, hasResKey := resourceKeyForEnvelope(env)
-			if hasResKey {
-				if idx, exists := resourceIndex[resKey]; exists {
-					if preferResourceEnvelope(out[idx], env) {
-						oldKey := factEnvelopeKey{factKind: out[idx].FactKind, stableKey: out[idx].StableFactKey}
-						delete(factIndex, oldKey)
-						out[idx] = env
-						factIndex[fKey] = idx
-					}
-					continue
-				}
-			}
-			if idx, exists := factIndex[fKey]; exists {
-				if preferResourceEnvelope(out[idx], env) {
-					out[idx] = env
-				}
-				continue
-			}
-			idx := len(out)
-			out = append(out, env)
-			factIndex[fKey] = idx
-			if hasResKey {
-				resourceIndex[resKey] = idx
-			}
-
-		default:
-			if idx, exists := factIndex[fKey]; exists {
-				if preferDuplicateFactEnvelope(out[idx], env) {
-					out[idx] = env
-				}
-				continue
-			}
-			factIndex[fKey] = len(out)
-			out = append(out, env)
-		}
+		merger.add("", env)
 	}
-	return out
+	return merger.result()
 }
 
 func snapshotParentScopeKey(scope gcpruntime.ScopeInfo) string {
@@ -264,14 +315,21 @@ func preferResourceEnvelope(existing, incoming gcpcloud.Envelope) bool {
 	if incomingIsResource != existingIsResource {
 		return incomingIsResource
 	}
-	return resourceRichnessScore(incoming.Payload) > resourceRichnessScore(existing.Payload)
+	existingScore := resourceRichnessScore(existing.Payload)
+	incomingScore := resourceRichnessScore(incoming.Payload)
+	if incomingScore != existingScore {
+		return incomingScore > existingScore
+	}
+	return incoming.ObservedAt.After(existing.ObservedAt)
 }
 
 func preferDuplicateFactEnvelope(existing, incoming gcpcloud.Envelope) bool {
-	if payloadString(existing.Payload, "project_id") == "" && payloadString(incoming.Payload, "project_id") != "" {
-		return true
+	existingHasProject := payloadString(existing.Payload, "project_id") != ""
+	incomingHasProject := payloadString(incoming.Payload, "project_id") != ""
+	if incomingHasProject != existingHasProject {
+		return incomingHasProject
 	}
-	return false
+	return incoming.ObservedAt.After(existing.ObservedAt)
 }
 
 func isResourceContentFamily(payload map[string]any) bool {
