@@ -43,10 +43,13 @@ type DNSRecordObservation struct {
 }
 
 // NewDNSRecordEnvelope builds the durable gcp_dns_record fact for one Cloud DNS
-// record. The record name and every target are fingerprinted with the redaction
-// key so no DNS name text reaches durable facts; the record type and TTL stay as
-// bounded evidence. The stable fact key is derived from the zone identity, record
-// type, and raw record name (hashed by stableID, never exposed).
+// record. The record name and every target are always fingerprinted with the
+// redaction key. Plaintext record_name and targets are added only for
+// structural record types with non-sensitive values; TXT and SPF records and
+// sensitive-looking names or targets stay fingerprint-only. The record type
+// and TTL stay as bounded evidence. The stable fact key is derived from the
+// zone identity, record type, and raw record name (hashed by stableID, never
+// exposed).
 //
 // It fails closed on a missing zone, a missing record type, a missing record
 // name, or a zero redaction key.
@@ -82,11 +85,9 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 	})
 
 	projectID := strings.TrimSpace(ProjectIDFromFullName(zoneName))
-	// fingerprintDNSTargets bounds targets to catalog.MaxDNSRecordTargets before
-	// this widening conversion.
-	// #nosec G115 -- len(targets) is capped at 100 by fingerprintDNSTargets.
+	// sortedDNSTargets caps targets at catalog.MaxDNSRecordTargets before
+	// this widening conversion, so the count always fits.
 	targetCount := int64(len(targets))
-	plainRecordName := recordName
 	payload, err := factschema.EncodeGCPDNSRecord(gcpv1.DNSRecord{
 		ManagedZoneFullResourceName: zoneName,
 		RecordType:                  recordType,
@@ -96,7 +97,7 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 		TargetCount:                 &targetCount,
 		TargetTruncated:             &targetsTruncated,
 		TTLSeconds:                  &obs.TTLSeconds,
-		RecordName:                  &plainRecordName,
+		RecordName:                  plaintextDNSRecordName(recordType, recordName),
 		Targets:                     plaintextTargets,
 	})
 	if err != nil {

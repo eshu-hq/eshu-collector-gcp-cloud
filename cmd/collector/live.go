@@ -246,6 +246,12 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 		TagProvider:        client,
 		RedactionKey:       key,
 		MaxRecordsPerScope: plan.live.Limits.MaxRecordsPerClaim,
+		// Stop paging an oversized scope early instead of draining every
+		// page into memory: the byte bound reuses the claim page budget,
+		// and the page bound reuses the record budget (a page that yields
+		// no records still counts, so empty-page loops stay bounded).
+		MaxBytesPerScope: int64(plan.live.Limits.MaxPageBytes),
+		MaxPagesPerScope: plan.live.Limits.MaxRecordsPerClaim,
 	}
 	// The host validates the returned generation against the claim it
 	// issued: an unbound drain echoes a derived digest and fails every run

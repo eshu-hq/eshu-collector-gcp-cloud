@@ -140,21 +140,58 @@ func TestPlaintextPrincipalAndImageBranches(t *testing.T) {
 			t.Fatalf("IsNonPIIMemberPrincipal(%q) = false", okMember)
 		}
 	}
-	for _, bad := range []string{"", "user:x@y.com", "group:x@y.com", "principal://example.com/x", "serviceAccount:", "domain:", "unknown:thing", "serviceAccount:token-value"} {
+	for _, bad := range []string{
+		"", "user:x@y.com", "group:x@y.com", "principal://example.com/x", "serviceAccount:", "domain:", "unknown:thing", "serviceAccount:token-value",
+		// Workforce pools and group principal sets name people.
+		"principal://iam.googleapis.com/locations/global/workforcePools/acme/subject/alice@example.com",
+		"principalSet://iam.googleapis.com/locations/global/workforcePools/acme/group/eng@example.com",
+		"deleted:principal://iam.googleapis.com/locations/global/workforcePools/acme/subject/alice@example.com",
+		"principalSet://goog/group/eng@example.com",
+		"principalSet://goog/group/",
+		// Empty suffixes never qualify.
+		"principalSet://", "principal://", "projectOwner:", "projectEditor:", "projectViewer:",
+		"deleted:serviceAccount:", "serviceAccount:  ",
+		// Workload identity requires a numeric project and a pool name.
+		"principalSet://iam.googleapis.com/projects/my-project/locations/global/workloadIdentityPools/ci/*",
+		"principal://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/",
+		"principal://iam.googleapis.com/projects/123/locations/global/otherPools/ci/subject/x",
+		// Case variants of personal members stay rejected.
+		"User:alice@example.com", "GROUP:eng@example.com", "DELETED:user:alice@example.com",
+		"PrincipalSet://iam.googleapis.com/locations/global/WorkforcePools/acme/subject/alice@example.com",
+	} {
 		if IsNonPIIMemberPrincipal(bad) {
 			t.Fatalf("IsNonPIIMemberPrincipal(%q) = true", bad)
+		}
+	}
+	for _, okMember := range []string{
+		"deleted:principalSet://iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/ci/attribute.repository/acme/api",
+		"ALLUSERS", "ServiceAccount:svc@p.iam.gserviceaccount.com",
+	} {
+		if !IsNonPIIMemberPrincipal(okMember) {
+			t.Fatalf("IsNonPIIMemberPrincipal(%q) = false", okMember)
 		}
 	}
 	if got := NonPIIMemberPrincipals([]string{"user:a@b.com", ""}); got != nil {
 		t.Fatalf("NonPII = %v want nil", got)
 	}
-	for _, badImage := range []string{"", "has space", "https://gcr.io/p/img", "user:pass@gcr.io/p/img", "token-secret-image", strings.Repeat("a", 600)} {
+	for _, badImage := range []string{
+		"", "has space", "https://gcr.io/p/img", "user:pass@gcr.io/p/img", "token-secret-image", strings.Repeat("a", 600),
+		// Userinfo before a digest or tag, and bare emails, fail closed.
+		"deploy:hunter2@gcr.io/p/app@sha256:" + strings.Repeat("a", 64),
+		"ghp_PAT@gcr.io/p/app:v1",
+		"alice@example.com",
+		"gcr.io/p/app@sha256:not-hex!",
+		"gcr.io/p/app@sha512:",
+	} {
 		if looksLikeImageReference(badImage) {
 			t.Fatalf("looksLikeImageReference(%q) = true", badImage)
 		}
 	}
 	if !looksLikeImageReference("gcr.io/p/img@sha256:abc") {
 		t.Fatal("digest image rejected")
+	}
+	if !looksLikeImageReference("gcr.io/p/img@sha512:" + strings.Repeat("b", 128)) {
+		t.Fatal("sha512 digest image rejected")
 	}
 	if plaintextDNSTargets("A", []string{"token-value.example."}) != nil {
 		t.Fatal("sensitive A target must suppress plaintext")
@@ -171,5 +208,64 @@ func TestPlaintextPrincipalAndImageBranches(t *testing.T) {
 	}
 	if _, ok := env.Payload["targets"]; ok {
 		t.Fatalf("sensitive target leaked as plaintext: %#v", env.Payload["targets"])
+	}
+}
+
+func TestDNSRecordNameSuppressedForTXTSPFAndSensitiveNames(t *testing.T) {
+	t.Parallel()
+	key := testRedactionKey(t)
+	for _, tc := range []struct{ typ, name, target string }{
+		{"TXT", "_verification-token-SECRET_CANARY.example.com.", "v=spf1 -all"},
+		{"SPF", "example.com.", "v=spf1 include:_spf.example.com -all"},
+		{"A", "api-token-SECRET_CANARY.example.com.", "203.0.113.10"},
+	} {
+		env, err := NewDNSRecordEnvelope(DNSRecordObservation{
+			Boundary: testGenerationBoundary(), ManagedZoneFullResourceName: "//dns.googleapis.com/projects/p/managedZones/z",
+			RecordType: tc.typ, RecordName: tc.name, Targets: []string{tc.target}, TTLSeconds: 60,
+		}, key)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.typ, err)
+		}
+		if _, ok := env.Payload["record_name"]; ok {
+			t.Fatalf("%s record_name must be suppressed, got %#v", tc.typ, env.Payload["record_name"])
+		}
+		if env.Payload["record_name_fingerprint"] == nil || env.Payload["record_name_fingerprint"] == "" {
+			t.Fatalf("%s record_name_fingerprint must stay populated", tc.typ)
+		}
+		if tc.typ == "TXT" || tc.typ == "SPF" {
+			if _, ok := env.Payload["targets"]; ok {
+				t.Fatalf("%s targets must be suppressed, got %#v", tc.typ, env.Payload["targets"])
+			}
+		}
+		if strings.Contains(mustJSON(env.Payload), "SECRET_CANARY") {
+			t.Fatalf("%s payload leaked canary: %s", tc.typ, mustJSON(env.Payload))
+		}
+	}
+}
+
+func TestIAMCanaryRejectsWorkforceAndGroupPrincipalSets(t *testing.T) {
+	t.Parallel()
+	env, err := NewIAMPolicyObservationEnvelope(IAMPolicyObservation{
+		Boundary: testGenerationBoundary(), FullResourceName: "//storage.googleapis.com/projects/_/buckets/b", AssetType: "storage.googleapis.com/Bucket", Role: "roles/storage.admin",
+		Members: []string{
+			"principal://iam.googleapis.com/locations/global/workforcePools/acme/subject/alice@example.com",
+			"principalSet://iam.googleapis.com/locations/global/workforcePools/acme/group/eng",
+			"deleted:principal://iam.googleapis.com/locations/global/workforcePools/acme/subject/bob@example.com",
+			"principalSet://goog/group/eng@example.com",
+			"principalSet://",
+			"projectOwner:",
+		},
+	}, testRedactionKey(t))
+	if err != nil {
+		t.Fatalf("IAM: %v", err)
+	}
+	raw := mustJSON(env.Payload)
+	for _, forbidden := range []string{"alice@example.com", "bob@example.com", "workforcePools", "goog/group"} {
+		if strings.Contains(raw, forbidden) {
+			t.Fatalf("personal principal material %q leaked: %s", forbidden, raw)
+		}
+	}
+	if principals, ok := env.Payload["member_principals"].([]string); ok && len(principals) != 0 {
+		t.Fatalf("member_principals = %v, want empty", principals)
 	}
 }

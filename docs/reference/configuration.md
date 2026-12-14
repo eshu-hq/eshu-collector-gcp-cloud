@@ -65,11 +65,12 @@ One claim uses one ADC identity, so scopes naming different
 
 One claim is bounded by the limits above (defaults: 5,000 records,
 65,536 payload bytes per fact, 300 seconds, 4,128,768 result
-bytes). One input page document is capped at 32 MiB. Go over the
-page budget and the claim fails as terminal with class
-`page-budget-exceeded` rather than splitting into pages. If a
-scope keeps blowing the budget, shard it by asset family, content
-family, or location bucket.
+bytes). One input page document is capped at 32 MiB. A single fact
+payload over the per-fact limit still fails terminal. A claim that
+only goes over the record or page byte budget instead truncates to
+a partial result that carries a `gcp_collection_warning` fact and
+fits the page budget. If a scope keeps blowing the budget, shard
+it by asset family, content family, or location bucket.
 
 ---
 

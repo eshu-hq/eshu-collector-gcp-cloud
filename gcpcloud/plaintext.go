@@ -38,36 +38,79 @@ func IsSensitiveKeyName(key string) bool {
 
 // IsNonPIIMemberPrincipal reports whether an IAM member names only a
 // non-personal principal that may be emitted in plaintext. Personal user and
-// group members always return false so they stay fingerprint-only.
+// group members always return false so they stay fingerprint-only. Matching
+// is case-insensitive and fail-closed: only service accounts, workload
+// identity pool principals, the public pseudo-members, domains, and legacy
+// project role groups with a non-empty suffix qualify. Workforce identity
+// pools and Google group principal sets name people, so they never qualify.
 func IsNonPIIMemberPrincipal(member string) bool {
 	trimmed := strings.TrimSpace(member)
 	if trimmed == "" {
 		return false
 	}
-	if after, ok := strings.CutPrefix(trimmed, "deleted:"); ok {
-		trimmed = after
+	lower := strings.ToLower(trimmed)
+	if after, ok := strings.CutPrefix(lower, "deleted:"); ok {
+		lower = after
 	}
-	switch trimmed {
-	case "allUsers", "allAuthenticatedUsers":
+	switch lower {
+	case "allusers", "allauthenticatedusers":
 		return true
 	}
 	if IsSensitiveText(trimmed) {
 		return false
 	}
+	// Workforce pools and goog group sets carry human identities even when
+	// they wear a principal or principalSet scheme.
+	if strings.Contains(lower, "workforcepools") || strings.HasPrefix(lower, "principalset://goog/group/") {
+		return false
+	}
 	switch {
-	case strings.HasPrefix(trimmed, "serviceAccount:"):
-		return strings.TrimSpace(strings.TrimPrefix(trimmed, "serviceAccount:")) != ""
-	case strings.HasPrefix(trimmed, "principalSet://"):
-		return true
-	case strings.HasPrefix(trimmed, "principal://iam.googleapis.com/"):
-		return true
-	case strings.HasPrefix(trimmed, "domain:"):
-		return strings.TrimSpace(strings.TrimPrefix(trimmed, "domain:")) != ""
-	case strings.HasPrefix(trimmed, "projectOwner:"), strings.HasPrefix(trimmed, "projectEditor:"), strings.HasPrefix(trimmed, "projectViewer:"):
-		return true
+	case strings.HasPrefix(lower, "serviceaccount:"):
+		return strings.TrimSpace(strings.TrimPrefix(lower, "serviceaccount:")) != ""
+	case strings.HasPrefix(lower, "principal://"), strings.HasPrefix(lower, "principalset://"):
+		return isWorkloadIdentityPrincipal(lower)
+	case strings.HasPrefix(lower, "domain:"):
+		return strings.TrimSpace(strings.TrimPrefix(lower, "domain:")) != ""
+	case strings.HasPrefix(lower, "projectowner:"):
+		return strings.TrimSpace(strings.TrimPrefix(lower, "projectowner:")) != ""
+	case strings.HasPrefix(lower, "projecteditor:"):
+		return strings.TrimSpace(strings.TrimPrefix(lower, "projecteditor:")) != ""
+	case strings.HasPrefix(lower, "projectviewer:"):
+		return strings.TrimSpace(strings.TrimPrefix(lower, "projectviewer:")) != ""
 	default:
 		return false
 	}
+}
+
+// isWorkloadIdentityPrincipal reports whether a lower-cased principal or
+// principalSet member names a workload identity pool subject under a numeric
+// project: iam.googleapis.com/projects/<number>/locations/global/
+// workloadIdentityPools/<pool>/... Anything else, including workforce pools,
+// fails closed.
+func isWorkloadIdentityPrincipal(lower string) bool {
+	rest := lower
+	if after, ok := strings.CutPrefix(rest, "principalset://"); ok {
+		rest = after
+	} else if after, ok := strings.CutPrefix(rest, "principal://"); ok {
+		rest = after
+	} else {
+		return false
+	}
+	afterProjects, ok := strings.CutPrefix(rest, "iam.googleapis.com/projects/")
+	if !ok {
+		return false
+	}
+	projectNumber, remainder, found := strings.Cut(afterProjects, "/")
+	if !found || projectNumber == "" {
+		return false
+	}
+	for _, r := range projectNumber {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	pool, ok := strings.CutPrefix(remainder, "locations/global/workloadidentitypools/")
+	return ok && strings.TrimSpace(strings.Trim(pool, "/")) != ""
 }
 
 // NonPIIMemberPrincipals returns the sorted, de-duplicated, bounded subset of
@@ -96,6 +139,29 @@ func NonPIIMemberPrincipals(members []string) []string {
 	return out
 }
 
+// dnsTypeSuppressesPlaintext reports whether a record type carries free
+// text that must stay fingerprint-only. TXT and SPF values routinely carry
+// verification tokens and sender policy text, so both fail closed.
+func dnsTypeSuppressesPlaintext(recordType string) bool {
+	switch strings.ToUpper(strings.TrimSpace(recordType)) {
+	case "TXT", "SPF":
+		return true
+	default:
+		return false
+	}
+}
+
+// plaintextDNSRecordName returns the plaintext record name, or nil when the
+// record type suppresses plaintext or the name itself looks sensitive. The
+// fingerprint is always emitted, so suppression loses no join evidence.
+func plaintextDNSRecordName(recordType, recordName string) *string {
+	if dnsTypeSuppressesPlaintext(recordType) || IsSensitiveText(recordName) {
+		return nil
+	}
+	name := recordName
+	return &name
+}
+
 // plaintextDNSTargets returns plaintext targets in the same order as the
 // sorted raw target list, or nil when plaintext is unsafe. TXT records stay
 // fingerprint-only because free text can carry verification values, and any
@@ -105,7 +171,7 @@ func plaintextDNSTargets(recordType string, sortedRaw []string) []string {
 	if len(sortedRaw) == 0 {
 		return nil
 	}
-	if strings.EqualFold(strings.TrimSpace(recordType), "TXT") {
+	if dnsTypeSuppressesPlaintext(recordType) {
 		return nil
 	}
 	for _, target := range sortedRaw {
@@ -131,11 +197,40 @@ func looksLikeImageReference(value string) bool {
 	if strings.Contains(trimmed, "://") {
 		return false
 	}
-	// Reject userinfo-style credentials embedded in a host segment.
-	if at := strings.Index(trimmed, "@"); at >= 0 && !strings.Contains(trimmed, "@sha256:") {
-		if strings.Contains(trimmed[:at], ":") {
+	// Split off an optional trailing digest first. A digest is the only
+	// place an "@" may appear in an image reference: any "@" left in the
+	// prefix is userinfo (with or without a password colon) or a bare
+	// email address, and both fail closed.
+	prefix := trimmed
+	digest := ""
+	hasDigest := false
+	for _, marker := range []string{"@sha256:", "@sha512:"} {
+		if at := strings.LastIndex(prefix, marker); at >= 0 {
+			digest = prefix[at+len(marker):]
+			prefix = prefix[:at]
+			hasDigest = true
+			break
+		}
+	}
+	if hasDigest && !isHexDigest(digest) {
+		return false
+	}
+	if strings.Contains(prefix, "@") || prefix == "" || IsSensitiveText(prefix) {
+		return false
+	}
+	return strings.ContainsAny(prefix, "/.:")
+}
+
+// isHexDigest reports whether value is non-empty lowercase or uppercase hex,
+// the only shape a sha256 or sha512 digest suffix may take.
+func isHexDigest(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, r := range value {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
 			return false
 		}
 	}
-	return strings.ContainsAny(trimmed, "/.:") || strings.Contains(trimmed, "@sha256:")
+	return true
 }

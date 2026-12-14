@@ -5,6 +5,7 @@ package gcpruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -244,19 +245,58 @@ func (s *Source) budgetExceeded(pages, records int, bytes int64) bool {
 	return false
 }
 
+// pageByteEstimate approximates the serialized fact bytes one page will
+// produce: the resource fact plus its relationship, IAM, DNS, and image
+// facts and the extracted attributes. It deliberately over-counts (raw
+// strings plus marshalled maps) so an oversized scope stops paging early
+// instead of accumulating every page in memory.
 func pageByteEstimate(resources []gcpcloud.ResourceObservation) int64 {
 	var total int64
 	for _, r := range resources {
-		total += int64(len(r.Name) + len(r.AssetType) + len(r.DisplayName) + len(r.State) + len(r.Location))
+		total += int64(len(r.Name) + len(r.AssetType) + len(r.DisplayName) + len(r.State) + len(r.Location) +
+			len(r.ServiceAccountEmail) + len(r.SourceURI) + len(r.SourceRecordID) + len(r.ExtensionVersion))
+		for _, ancestor := range r.Ancestors {
+			total += int64(len(ancestor))
+		}
 		for k, v := range r.Labels {
 			total += int64(len(k) + len(v))
+		}
+		for k, v := range r.LabelFingerprint {
+			total += int64(len(k) + len(v))
+		}
+		for _, binding := range r.IAMPolicyBindings {
+			total += int64(len(binding.Role) + len(binding.ConditionFingerprintInput))
+			for _, member := range binding.Members {
+				total += int64(len(member))
+			}
+		}
+		for _, rel := range r.Relationships {
+			total += int64(len(rel.RelationshipType) + len(rel.SourceFullResourceName) + len(rel.TargetFullResourceName) + len(rel.TargetAssetType))
+		}
+		for _, dns := range r.DNSRecords {
+			total += int64(len(dns.ManagedZoneFullResourceName) + len(dns.RecordType) + len(dns.RecordName) + len(dns.SourceURI))
+			for _, target := range dns.Targets {
+				total += int64(len(target))
+			}
+		}
+		for _, image := range r.ImageReferences {
+			total += int64(len(image.OwningFullResourceName) + len(image.ImageReference) + len(image.ImageDigest) +
+				len(image.ContainerName) + len(image.SourceKind) + len(image.WorkloadName))
+		}
+		for _, anchor := range r.CorrelationAnchors {
+			total += int64(len(anchor))
+		}
+		if raw, err := json.Marshal(r.Attributes); err == nil {
+			total += int64(len(raw))
+		}
+		if raw, err := json.Marshal(r.Extension); err == nil {
+			total += int64(len(raw))
 		}
 	}
 	return total
 }
 
 func (s *Source) budgetWarning(scopeCfg ScopeConfig, generation *gcpcloud.Generation) gcpcloud.WarningObservation {
-	_ = scopeCfg
 	return gcpcloud.WarningObservation{
 		Boundary:    generation.Boundary(),
 		WarningKind: catalog.WarningKindQuota,

@@ -127,7 +127,11 @@ func imageSourceKind(assetType string) (string, bool) {
 	switch strings.TrimSpace(assetType) {
 	case catalog.AssetTypeRunService, catalog.AssetTypeRunJob:
 		return "cloud_run", true
-	case catalog.AssetTypeGKECluster:
+	case catalog.AssetTypeGKECluster,
+		// Real CAI Kubernetes workload asset types: container and
+		// initContainer image specs live under spec.template.spec.
+		"k8s.io/Pod", "apps.k8s.io/Deployment", "apps.k8s.io/StatefulSet",
+		"apps.k8s.io/DaemonSet", "batch.k8s.io/Job", "batch.k8s.io/CronJob":
 		return "gke", true
 	case catalog.AssetTypeComputeInstance:
 		return "gce", true

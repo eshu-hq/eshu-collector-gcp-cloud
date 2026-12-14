@@ -7,8 +7,10 @@ in another tab.
 - Terminal result about credentials? Your scopes name different
   `credential_ref` values. One claim uses one ADC identity, so
   split the activation by credential.
-- `page-budget-exceeded` failures? The result document outgrew
-  `maxPageBytes`. Shard the scope before raising the limit.
+- Partial results with a collection warning, or rare
+  `page-budget-exceeded` failures? The result document outgrew
+  `maxPageBytes`, so facts truncate to fit. Shard the scope before
+  raising the limit.
 - Empty result you didn't expect? Check whether
   `freshness.previousDigest` matched. An unchanged scan returns a
   fact-free `unchanged` result on purpose.

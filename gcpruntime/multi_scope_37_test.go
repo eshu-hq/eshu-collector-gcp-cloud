@@ -30,14 +30,25 @@ func TestMultiContentFamiliesExpandPerTarget(t *testing.T) {
 		t.Fatalf("resolved = %d, want 3 deduped families: %#v", len(resolved), resolved)
 	}
 	seenIDs := map[string]bool{}
+	tagShards := 0
 	for _, s := range resolved {
 		if seenIDs[s.ScopeID] {
 			t.Fatalf("duplicate scope id %q", s.ScopeID)
 		}
 		seenIDs[s.ScopeID] = true
-		if !s.DirectTagsEnabled || !s.EffectiveTagsEnabled || s.QuotaProjectID != "quota-1" {
-			t.Fatalf("scope tag/quota not carried: %#v", s)
+		if s.QuotaProjectID != "quota-1" {
+			t.Fatalf("scope quota not carried: %#v", s)
 		}
+		// Tags run once per target: only the resource shard keeps them.
+		if s.DirectTagsEnabled || s.EffectiveTagsEnabled {
+			tagShards++
+			if s.ContentFamily != "resource" || !s.DirectTagsEnabled || !s.EffectiveTagsEnabled {
+				t.Fatalf("tags on non-resource shard: %#v", s)
+			}
+		}
+	}
+	if tagShards != 1 {
+		t.Fatalf("tag shards = %d, want exactly 1 (resource)", tagShards)
 	}
 	// Backwards compatibility: single content_family still yields one shard.
 	single := testConfig(testScope())
@@ -169,7 +180,7 @@ func TestFreshnessHelpersAndContentFamilyValidation(t *testing.T) {
 
 func TestExplicitScopeIDPreservedForSingleFamily(t *testing.T) {
 	t.Parallel()
-	cfg := testConfig(ScopeConfig{ScopeID: "custom-id", ParentScopeKind: catalog.ParentScopeProject, ParentScopeID: "p", CredentialRef: "sa", ContentFamily: "dns", FencingToken: 1})
+	cfg := testConfig(ScopeConfig{ScopeID: "custom-id", ParentScopeKind: catalog.ParentScopeProject, ParentScopeID: "p", CredentialRef: "sa", ContentFamily: "resource", FencingToken: 1})
 	if got := cfg.ResolvedScopes()[0].ScopeID; got != "custom-id" {
 		t.Fatalf("ScopeID = %q want custom-id", got)
 	}

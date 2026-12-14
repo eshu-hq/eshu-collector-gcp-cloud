@@ -96,7 +96,6 @@ func TestExtractedRedactionKeepsRawIdentityOutOfPayloads(t *testing.T) {
 			delete(payload, "record_name")
 			delete(payload, "targets")
 			delete(payload, "member_principals")
-			delete(payload, "owning_full_resource_name")
 			raw, err := json.Marshal(payload)
 			if err != nil {
 				t.Fatalf("marshal payload: %v", err)

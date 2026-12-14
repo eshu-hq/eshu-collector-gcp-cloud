@@ -92,14 +92,24 @@ func (c LiveClient) fetchTagAttempt(
 		return TagPage{}, false, errors.New("build gcp live tag request")
 	}
 	token.SetAuthHeader(httpReq)
-	if quotaProject := firstNonEmpty(strings.TrimSpace(c.QuotaProjectID), strings.TrimSpace(scopeQuotaProjectID)); quotaProject != "" {
+	// Scope-level quota project wins over the client default.
+	if quotaProject := firstNonEmpty(strings.TrimSpace(scopeQuotaProjectID), strings.TrimSpace(c.QuotaProjectID)); quotaProject != "" {
 		httpReq.Header.Set("x-goog-user-project", quotaProject)
 	}
 
 	resp, err := c.httpClient().Do(httpReq)
 	if err != nil {
 		if attemptCtx.Err() != nil {
-			return TagPage{}, false, attemptCtx.Err()
+			if ctx.Err() != nil {
+				return TagPage{}, false, ctx.Err()
+			}
+			return TagPage{}, true, ProviderWarning{
+				WarningKind: catalog.WarningKindUnavailable,
+				Outcome:     catalog.OutcomeUnavailable,
+				Reason:      "resource manager tag request timed out",
+				Retryable:   true,
+				SourceURI:   sourceURI,
+			}
 		}
 		return TagPage{}, true, ProviderWarning{
 			WarningKind: catalog.WarningKindUnavailable,

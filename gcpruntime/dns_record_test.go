@@ -22,7 +22,7 @@ func TestSourceEmitsDNSRecordFactsFromFixturePage(t *testing.T) {
 	}
 
 	scopeCfg := testScope()
-	scopeCfg.ContentFamily = "dns"
+	scopeCfg.ContentFamily = "resource"
 	resolved := scopeCfg.withDefaults()
 	provider := NewFixturePageProvider(map[string][]gcpcloud.AssetsListPage{
 		resolved.ScopeID: {readFixturePage(t, "assets_list_dns_record.json")},
