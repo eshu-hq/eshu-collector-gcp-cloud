@@ -60,14 +60,14 @@ func TestLiveEnvelopeMergerReplaceRespectsMaxPageBytes(t *testing.T) {
 		MaxRecordsPerClaim: 100,
 		MaxPageBytes:       maxBytes,
 	})
-	if truncated := merger.add("project\x00p1", stub); truncated {
+	if truncated := merger.add(stub); truncated {
 		t.Fatal("adding initial stub unexpectedly truncated")
 	}
 	if merger.byteCount != stubBytes || merger.byteCount > maxBytes {
 		t.Fatalf("byteCount after stub = %d, want %d (<= %d)", merger.byteCount, stubBytes, maxBytes)
 	}
 
-	if truncated := merger.add("project\x00p1", rich); !truncated {
+	if truncated := merger.add(rich); !truncated {
 		t.Fatalf("replacing stub (%dB) with rich (%dB) under MaxPageBytes=%d did not report truncation (byteCount=%d)", stubBytes, richBytes, maxBytes, merger.byteCount)
 	}
 	if merger.byteCount > maxBytes {
@@ -83,10 +83,10 @@ func TestLiveEnvelopeMergerReplaceRespectsMaxPageBytes(t *testing.T) {
 		MaxRecordsPerClaim: 100,
 		MaxPageBytes:       richBytes + 64,
 	})
-	if roomy.add("project\x00p1", stub) {
+	if roomy.add(stub) {
 		t.Fatal("adding stub to roomy merger unexpectedly truncated")
 	}
-	if roomy.add("project\x00p1", rich) {
+	if roomy.add(rich) {
 		t.Fatal("replacing stub with fitting rich envelope unexpectedly truncated")
 	}
 	if roomy.byteCount != richBytes {
@@ -174,7 +174,7 @@ func TestDedupeDualIndexInvariant(t *testing.T) {
 		// liveEnvelopeMerger
 		merger := newLiveEnvelopeMerger(ResourceUse{MaxRecordsPerClaim: 100, MaxPageBytes: 1 << 20})
 		for _, env := range []gcpcloud.Envelope{envA, envB, envC} {
-			if merger.add("project\x00p1", env) {
+			if merger.add(env) {
 				t.Fatalf("unexpected truncation on %s", env.StableFactKey)
 			}
 		}
@@ -207,7 +207,7 @@ func TestDedupeDualIndexInvariant(t *testing.T) {
 
 		merger := newLiveEnvelopeMerger(ResourceUse{MaxRecordsPerClaim: 100, MaxPageBytes: 1 << 20})
 		for _, env := range []gcpcloud.Envelope{envB, envC, envD} {
-			if merger.add("project\x00p1", env) {
+			if merger.add(env) {
 				t.Fatalf("unexpected truncation on %s", env.StableFactKey)
 			}
 		}

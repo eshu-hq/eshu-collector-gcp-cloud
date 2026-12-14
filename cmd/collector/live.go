@@ -292,9 +292,8 @@ drain:
 			first = snapshot
 		}
 		partial = partial || snapshot.Partial
-		parentScope := snapshotParentScopeKey(snapshot.Scope)
 		for _, envelope := range snapshot.Envelopes {
-			if merger.add(parentScope, envelope) {
+			if merger.add(envelope) {
 				partial = true
 				break drain
 			}

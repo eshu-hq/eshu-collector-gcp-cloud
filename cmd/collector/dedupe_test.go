@@ -39,6 +39,7 @@ func TestMultiFamilyLiveClaimCrossFamilyDuplicateStableKeysAndReverseOrder(t *te
 
 	const (
 		bucketName = "//storage.googleapis.com/shared-bucket"
+		secretName = "//secretmanager.googleapis.com/projects/boat-trader/secrets/db-password"
 		saName     = "//iam.googleapis.com/projects/boat-trader/serviceAccounts/ops@boat-trader.iam.gserviceaccount.com"
 	)
 
@@ -52,6 +53,15 @@ func TestMultiFamilyLiveClaimCrossFamilyDuplicateStableKeysAndReverseOrder(t *te
 				"iamPolicy": {
 					"etag": "etag-1",
 					"bindings": [{"role": "roles/storage.objectViewer", "members": ["serviceAccount:ops@boat-trader.iam.gserviceaccount.com"]}]
+				}
+			},
+			{
+				"name": "`+secretName+`",
+				"assetType": "secretmanager.googleapis.com/Secret",
+				"updateTime": "2026-12-14T18:50:00Z",
+				"iamPolicy": {
+					"etag": "etag-secret",
+					"bindings": [{"role": "roles/secretmanager.secretAccessor", "members": ["serviceAccount:ops@boat-trader.iam.gserviceaccount.com"]}]
 				}
 			},
 			{
@@ -79,6 +89,19 @@ func TestMultiFamilyLiveClaimCrossFamilyDuplicateStableKeysAndReverseOrder(t *te
 				"resource": {
 					"location": "us-central1",
 					"data": {"name": "shared-bucket", "labels": {"env": "prod"}}
+				}
+			},
+			{
+				"name": "`+secretName+`",
+				"assetType": "secretmanager.googleapis.com/Secret",
+				"updateTime": "2026-12-14T18:50:00Z",
+				"iamPolicy": {
+					"etag": "etag-secret",
+					"bindings": [{"role": "roles/secretmanager.secretAccessor", "members": ["serviceAccount:ops@boat-trader.iam.gserviceaccount.com"]}]
+				},
+				"resource": {
+					"location": "global",
+					"data": {"name": "projects/boat-trader/secrets/db-password"}
 				}
 			},
 			{
@@ -137,20 +160,7 @@ func TestMultiFamilyLiveClaimCrossFamilyDuplicateStableKeysAndReverseOrder(t *te
 		t.Fatalf("conformance.ValidatePayloadSchemas failed: %v", err)
 	}
 
-	var redactionCleanFacts []sdk.Fact
-	for _, fact := range result.Facts {
-		// gcp_iam_permission_policy carries the schema-declared boolean
-		// "resource_is_secret", which trips eshu-sdk/collector@v0.2.0-rc.4's
-		// payload key allowlist (documented in gcpruntime/proof_conformance_test.go).
-		// Validate all other facts directly through sdk.NewValidator, including
-		// gcp_iam_principal and gcp_iam_trust_policy that collided across shards.
-		if fact.Kind != gcpcloud.GCPIAMPermissionPolicyFactKind {
-			redactionCleanFacts = append(redactionCleanFacts, fact)
-		}
-	}
-	cleanResult := result
-	cleanResult.Facts = redactionCleanFacts
-	report, err := sdk.NewValidator(contract).ValidateResult(cleanResult)
+	report, err := sdk.NewValidator(contract).ValidateResult(result)
 	if err != nil {
 		t.Fatalf("sdk.Validator.ValidateResult failed: %v", err)
 	}
@@ -165,6 +175,7 @@ func TestMultiFamilyLiveClaimCrossFamilyDuplicateStableKeysAndReverseOrder(t *te
 	seen := make(map[factKey]struct{}, len(result.Facts))
 	var bucketFact sdk.Fact
 	var principalCount, permCount, trustCount int
+	var sawSecretTrue, sawSecretFalse bool
 	for _, fact := range result.Facts {
 		if fact.SourceRef.ScopeID != claim.Scope.ID {
 			t.Fatalf("fact %q source_ref.scope_id = %q, want %q", fact.Kind, fact.SourceRef.ScopeID, claim.Scope.ID)
@@ -186,6 +197,12 @@ func TestMultiFamilyLiveClaimCrossFamilyDuplicateStableKeysAndReverseOrder(t *te
 			principalCount++
 		case gcpcloud.GCPIAMPermissionPolicyFactKind:
 			permCount++
+			switch v, ok := fact.Payload["resource_is_secret"].(bool); {
+			case ok && v:
+				sawSecretTrue = true
+			case ok && !v:
+				sawSecretFalse = true
+			}
 		case gcpcloud.GCPIAMTrustPolicyFactKind:
 			trustCount++
 		}
@@ -193,8 +210,11 @@ func TestMultiFamilyLiveClaimCrossFamilyDuplicateStableKeysAndReverseOrder(t *te
 	if bucketFact.Kind == "" || bucketFact.Payload["display_name"] != "shared-bucket" || bucketFact.Payload["location"] != "us-central1" || bucketFact.Payload["content_family"] != "resource" {
 		t.Fatalf("reverse-order rich RESOURCE did not replace IAM_POLICY stub: %#v", bucketFact.Payload)
 	}
-	if principalCount != 1 || permCount != 1 || trustCount != 1 {
-		t.Fatalf("secrets-IAM counts = (principal=%d, perm=%d, trust=%d), want (1, 1, 1)", principalCount, permCount, trustCount)
+	if principalCount != 1 || permCount != 2 || trustCount != 1 {
+		t.Fatalf("secrets-IAM counts = (principal=%d, perm=%d, trust=%d), want (1, 2, 1)", principalCount, permCount, trustCount)
+	}
+	if !sawSecretTrue || !sawSecretFalse {
+		t.Fatalf("resource_is_secret coverage = (true=%v, false=%v), want both true", sawSecretTrue, sawSecretFalse)
 	}
 }
 
@@ -243,9 +263,13 @@ func TestCollectSnapshotResultDeduplicatesAcrossDistinctParentScopes(t *testing.
 		t.Fatalf("BindClaim: %v", err)
 	}
 	limits := collector.DefaultResourceUse()
+	limits.MaxRecordsPerClaim = 1
 	merged, reason, err := drainLiveSnapshots(context.Background(), source, limits)
 	if err != nil || reason != "" {
 		t.Fatalf("drainLiveSnapshots err=%v reason=%q", err, reason)
+	}
+	if merged.Partial || len(merged.Envelopes) != 1 {
+		t.Fatalf("drainLiveSnapshots = (partial=%v, envelopes=%d), want (false, 1)", merged.Partial, len(merged.Envelopes))
 	}
 	result, _, err := collectSnapshotResult(claim, merged, limits, "", now)
 	if err != nil {
