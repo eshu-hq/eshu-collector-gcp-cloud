@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
+	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 func TestSourceEmitsOptInDirectAndEffectiveTagFacts(t *testing.T) {
@@ -228,6 +229,128 @@ type warningTagProvider struct {
 
 func (p warningTagProvider) FetchTagPage(context.Context, TagRequest) (TagPage, error) {
 	return TagPage{}, p.warning
+}
+
+type perSourceKindWarningTagProvider struct {
+	warnings map[string]ProviderWarning
+}
+
+func (p perSourceKindWarningTagProvider) FetchTagPage(_ context.Context, req TagRequest) (TagPage, error) {
+	return TagPage{}, p.warnings[req.SourceKind]
+}
+
+func TestSourceAggregatesTagWarningsAcrossResourcesAndSourceKinds(t *testing.T) {
+	scopeCfg := testScope()
+	scopeCfg.DirectTagsEnabled = true
+	scopeCfg.EffectiveTagsEnabled = true
+	resolved := scopeCfg.withDefaults()
+	resources := []gcpcloud.ResourceObservation{
+		{
+			Name:      "//compute.googleapis.com/projects/sanitized-project/zones/us-central1-a/instances/api-1",
+			AssetType: "compute.googleapis.com/Instance",
+		},
+		{
+			Name:      "//compute.googleapis.com/projects/sanitized-project/zones/us-central1-a/instances/api-2",
+			AssetType: "compute.googleapis.com/Instance",
+		},
+		{
+			Name:      "//compute.googleapis.com/projects/sanitized-project/zones/us-central1-a/instances/api-3",
+			AssetType: "compute.googleapis.com/Instance",
+		},
+	}
+	provider := NewFixturePageProvider(map[string][]gcpcloud.AssetsListPage{
+		resolved.ScopeID: {{Resources: resources}},
+	})
+	src := newSource(t, testConfig(scopeCfg), provider, nil)
+	src.TagProvider = perSourceKindWarningTagProvider{
+		warnings: map[string]ProviderWarning{
+			catalog.TagSourceKindDirect: {
+				WarningKind: catalog.WarningKindPartialPermission,
+				Outcome:     catalog.OutcomePartial,
+				Reason:      "direct tagBindings permission denied",
+				SourceURI:   catalog.TagBindingsSourceURI,
+			},
+			catalog.TagSourceKindEffective: {
+				WarningKind: catalog.WarningKindPartialPermission,
+				Outcome:     catalog.OutcomePartial,
+				Reason:      "effectiveTags permission denied",
+				SourceURI:   catalog.EffectiveTagsSourceURI,
+			},
+		},
+	}
+
+	collected, ok, err := src.Next(context.Background())
+	if err != nil {
+		t.Fatalf("Next: %v", err)
+	}
+	if !ok {
+		t.Fatal("Next returned ok=false, want a generation")
+	}
+
+	claim := sdkcollector.Claim{
+		CollectorKind: CollectorKind,
+		SourceSystem:  CollectorKind,
+		InstanceID:    "gcp-collector-1",
+		Scope:         sdkcollector.Scope{ID: resolved.ScopeID, Kind: "account"},
+		GenerationID:  collected.Generation.GenerationID,
+		SourceRunID:   collected.Generation.GenerationID,
+		FencingToken:  "1",
+	}
+	result, err := ToSDKResult(claim, collected)
+	if err != nil {
+		t.Fatalf("ToSDKResult: %v", err)
+	}
+
+	type factKey struct {
+		kind string
+		key  string
+	}
+	seen := make(map[factKey]sdkcollector.Fact, len(result.Facts))
+	warningsByRecord := map[string]sdkcollector.Fact{}
+	for _, fact := range result.Facts {
+		k := factKey{kind: fact.Kind, key: fact.StableKey}
+		if _, dup := seen[k]; dup {
+			t.Fatalf("duplicate (FactKind, StableKey) in SDK result: (%q, %q)", fact.Kind, fact.StableKey)
+		}
+		seen[k] = fact
+		if fact.Kind == gcpcloud.GCPCollectionWarningFactKind {
+			warningsByRecord[fact.SourceRef.RecordID] = fact
+		}
+	}
+
+	if got := len(warningsByRecord); got != 2 {
+		t.Fatalf("warning fact count = %d, want 2 aggregated warnings (direct + effective)", got)
+	}
+	for _, want := range []struct {
+		recordID  string
+		sourceURI string
+		reason    string
+	}{
+		{
+			recordID:  "tags:" + catalog.TagSourceKindDirect + ":" + catalog.WarningKindPartialPermission + ":" + catalog.OutcomePartial,
+			sourceURI: catalog.TagBindingsSourceURI,
+			reason:    "direct tagBindings permission denied",
+		},
+		{
+			recordID:  "tags:" + catalog.TagSourceKindEffective + ":" + catalog.WarningKindPartialPermission + ":" + catalog.OutcomePartial,
+			sourceURI: catalog.EffectiveTagsSourceURI,
+			reason:    "effectiveTags permission denied",
+		},
+	} {
+		fact, ok := warningsByRecord[want.recordID]
+		if !ok {
+			t.Fatalf("missing aggregated warning with record_id %q; got keys %#v", want.recordID, warningsByRecord)
+		}
+		if fact.SourceRef.URI != want.sourceURI {
+			t.Fatalf("record_id %q source_uri = %q, want %q", want.recordID, fact.SourceRef.URI, want.sourceURI)
+		}
+		if got := fact.Payload["hidden_count"]; got != 3 {
+			t.Fatalf("record_id %q hidden_count = %v, want 3", want.recordID, got)
+		}
+		if got := fact.Payload["reason"]; got != want.reason {
+			t.Fatalf("record_id %q reason = %v, want %q", want.recordID, got, want.reason)
+		}
+	}
 }
 
 func tagProviderKey(fullResourceName string, sourceKind string) string {

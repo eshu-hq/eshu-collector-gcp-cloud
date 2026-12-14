@@ -331,3 +331,48 @@ func TestCollectionWarningValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestNewCollectionWarningEnvelopeSourceRecordIDStableKey(t *testing.T) {
+	base := WarningObservation{
+		Boundary:    testBoundary(),
+		WarningKind: catalog.WarningKindPartialPermission,
+		Outcome:     catalog.OutcomePartial,
+		Reason:      "permission denied",
+	}
+	emptyEnv, err := NewCollectionWarningEnvelope(base)
+	if err != nil {
+		t.Fatalf("empty source_record_id: %v", err)
+	}
+	wsObs := base
+	wsObs.SourceRecordID = "   "
+	wsEnv, err := NewCollectionWarningEnvelope(wsObs)
+	if err != nil {
+		t.Fatalf("whitespace source_record_id: %v", err)
+	}
+	if emptyEnv.StableFactKey != wsEnv.StableFactKey {
+		t.Fatalf("whitespace source_record_id changed stable key: %q vs %q", emptyEnv.StableFactKey, wsEnv.StableFactKey)
+	}
+
+	directObs := base
+	directObs.SourceRecordID = "tags:direct_tags:partial_permission:partial"
+	directEnv, err := NewCollectionWarningEnvelope(directObs)
+	if err != nil {
+		t.Fatalf("direct source_record_id: %v", err)
+	}
+	effectiveObs := base
+	effectiveObs.SourceRecordID = "tags:effective_tags:partial_permission:partial"
+	effectiveEnv, err := NewCollectionWarningEnvelope(effectiveObs)
+	if err != nil {
+		t.Fatalf("effective source_record_id: %v", err)
+	}
+
+	if directEnv.StableFactKey == effectiveEnv.StableFactKey {
+		t.Fatalf("distinct source_record_ids collided on stable key %q", directEnv.StableFactKey)
+	}
+	if directEnv.StableFactKey == emptyEnv.StableFactKey {
+		t.Fatalf("non-empty source_record_id collided with empty source_record_id key %q", emptyEnv.StableFactKey)
+	}
+	if effectiveEnv.StableFactKey == emptyEnv.StableFactKey {
+		t.Fatalf("non-empty source_record_id collided with empty source_record_id key %q", emptyEnv.StableFactKey)
+	}
+}

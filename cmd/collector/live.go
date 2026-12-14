@@ -279,6 +279,7 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 func drainLiveSnapshots(ctx context.Context, source *gcpruntime.Source, limits ResourceUse) (gcpruntime.CollectedSnapshot, string, error) {
 	var envelopes []gcpcloud.Envelope
 	var first gcpruntime.CollectedSnapshot
+	warningIndex := make(map[warningEnvelopeKey]int)
 	partial := false
 	byteCount := 0
 drain:
@@ -295,6 +296,13 @@ drain:
 		}
 		partial = partial || snapshot.Partial
 		for _, envelope := range snapshot.Envelopes {
+			if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
+				key := warningEnvelopeKey{factKind: envelope.FactKind, stableKey: envelope.StableFactKey}
+				if idx, exists := warningIndex[key]; exists {
+					envelopes[idx] = coalesceWarningEnvelope(envelopes[idx], envelope)
+					continue
+				}
+			}
 			if limits.MaxRecordsPerClaim > 0 && len(envelopes) >= limits.MaxRecordsPerClaim {
 				partial = true
 				break drain
@@ -305,6 +313,9 @@ drain:
 				break drain
 			}
 			byteCount += size
+			if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
+				warningIndex[warningEnvelopeKey{factKind: envelope.FactKind, stableKey: envelope.StableFactKey}] = len(envelopes)
+			}
 			envelopes = append(envelopes, envelope)
 		}
 	}

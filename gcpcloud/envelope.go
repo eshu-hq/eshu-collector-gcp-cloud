@@ -124,14 +124,18 @@ func NewCollectionWarningEnvelope(obs WarningObservation) (Envelope, error) {
 		return Envelope{}, fmt.Errorf("gcp warning observation has invalid outcome %q", obs.Outcome)
 	}
 
-	stableKey := stableID(GCPCollectionWarningFactKind, map[string]any{
+	keyFields := map[string]any{
 		"asset_type_family": obs.Boundary.AssetTypeFamily,
 		"content_family":    obs.Boundary.ContentFamily,
 		"generation_id":     obs.Boundary.GenerationID,
 		"outcome":           obs.Outcome,
 		"parent_scope_id":   obs.Boundary.ParentScopeID,
 		"warning_kind":      obs.WarningKind,
-	})
+	}
+	if recordID := strings.TrimSpace(obs.SourceRecordID); recordID != "" {
+		keyFields["source_record_id"] = recordID
+	}
+	stableKey := stableID(GCPCollectionWarningFactKind, keyFields)
 
 	hiddenCount := int64(obs.HiddenCount)
 	payload, err := factschema.EncodeGCPCollectionWarning(gcpv1.CollectionWarning{
