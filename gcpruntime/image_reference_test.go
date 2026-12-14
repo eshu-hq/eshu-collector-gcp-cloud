@@ -22,7 +22,7 @@ func TestSourceEmitsImageReferenceFactsFromFixturePage(t *testing.T) {
 	}
 
 	scopeCfg := testScope()
-	scopeCfg.ContentFamily = "image_reference"
+	scopeCfg.ContentFamily = "resource"
 	resolved := scopeCfg.withDefaults()
 	provider := NewFixturePageProvider(map[string][]gcpcloud.AssetsListPage{
 		resolved.ScopeID: {readFixturePage(t, "assets_list_image_reference.json")},

@@ -47,6 +47,12 @@ type ScopeConfig struct {
 	// ContentFamily is the bounded CAI content family for the shard. Defaults to
 	// "resource" when empty.
 	ContentFamily string
+	// ContentFamilies lists multiple CAI content families for one target. When
+	// set it takes precedence over ContentFamily and the scope expands to one
+	// shard per family; ContentFamily is retained as the first family.
+	ContentFamilies []string
+	// QuotaProjectID is sent as x-goog-user-project on CAI and tag requests.
+	QuotaProjectID string
 	// LocationBucket is the bounded location bucket for the shard. Defaults to
 	// "global" when empty.
 	LocationBucket string
@@ -76,9 +82,13 @@ func (c Config) Validate() error {
 	if len(c.Scopes) == 0 {
 		return fmt.Errorf("gcp collector requires at least one configured scope")
 	}
-	seen := make(map[string]struct{}, len(c.Scopes))
-	for i := range c.Scopes {
-		resolved := c.Scopes[i].withDefaults()
+	for i, scope := range c.Scopes {
+		if err := validateScopeFamilies(scope); err != nil {
+			return fmt.Errorf("gcp collector scope %d: %w", i, err)
+		}
+	}
+	seen := make(map[string]struct{})
+	for i, resolved := range c.resolvedScopes() {
 		if err := resolved.validate(); err != nil {
 			return fmt.Errorf("gcp collector scope %d: %w", i, err)
 		}
@@ -97,14 +107,116 @@ func (c Config) ResolvedScopes() []ScopeConfig {
 	return c.resolvedScopes()
 }
 
+// validateScopeFamilies rejects blank or unsupported content families and
+// an explicit scope id combined with multiple families. It reads the raw
+// configured values, because defaults would silently drop blank entries.
+func validateScopeFamilies(scope ScopeConfig) error {
+	raw := scope.ContentFamilies
+	if len(raw) == 0 && strings.TrimSpace(scope.ContentFamily) != "" {
+		raw = []string{scope.ContentFamily}
+	}
+	for _, entry := range raw {
+		for _, part := range strings.Split(entry, ",") {
+			trimmed := strings.TrimSpace(part)
+			if trimmed == "" {
+				return fmt.Errorf("content_families must not contain blank entries")
+			}
+			if !ValidContentFamily(trimmed) {
+				return fmt.Errorf("unsupported content_family %q", trimmed)
+			}
+		}
+	}
+	if strings.TrimSpace(scope.ScopeID) != "" && len(normalizeContentFamilies(scope)) > 1 {
+		return fmt.Errorf("explicit scope_id cannot be combined with multiple content_families")
+	}
+	return nil
+}
+
 // resolvedScopes returns the configured scopes with defaults applied so the
 // source and provider observe identical scope identity.
 func (c Config) resolvedScopes() []ScopeConfig {
-	resolved := make([]ScopeConfig, len(c.Scopes))
+	resolved := make([]ScopeConfig, 0, len(c.Scopes))
 	for i := range c.Scopes {
-		resolved[i] = c.Scopes[i].withDefaults()
+		base := c.Scopes[i].withDefaults()
+		// Tag APIs read per-resource state, so one shard per target owns
+		// them: the resource shard when present, else the first shard.
+		// Other shards carry the flags off so a multi-family target
+		// fetches tags once instead of once per family.
+		tagShard := 0
+		for j, family := range base.ContentFamilies {
+			if NormalizeContentFamily(family) == "resource" {
+				tagShard = j
+				break
+			}
+		}
+		for j, family := range base.ContentFamilies {
+			shard := base
+			shard.ContentFamily = family
+			if len(base.ContentFamilies) > 1 && j != tagShard {
+				shard.DirectTagsEnabled = false
+				shard.EffectiveTagsEnabled = false
+			}
+			shard.ScopeID = DeriveScopeID(shard.ParentScopeKind, shard.ParentScopeID, shard.AssetTypeFamily, shard.ContentFamily, shard.LocationBucket)
+			// An explicit ScopeID is honored only for a single-family scope.
+			if len(base.ContentFamilies) == 1 && strings.TrimSpace(c.Scopes[i].ScopeID) != "" {
+				shard.ScopeID = strings.TrimSpace(c.Scopes[i].ScopeID)
+			}
+			resolved = append(resolved, shard)
+		}
 	}
 	return resolved
+}
+
+// NormalizeContentFamily returns the bounded lower-snake form of a CAI content family.
+func NormalizeContentFamily(family string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(family), "-", "_"))
+}
+
+// ValidContentFamily reports whether family is a supported CAI content family.
+func ValidContentFamily(family string) bool {
+	switch strings.ToUpper(NormalizeContentFamily(family)) {
+	case "RESOURCE", "IAM_POLICY", "RELATIONSHIP", "ORG_POLICY", "ACCESS_POLICY", "OS_INVENTORY":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeContentFamilies(scope ScopeConfig) []string {
+	// Legacy single content_family keeps its configured case, because the
+	// derived scope id embeds the family verbatim and existing scope ids
+	// must not move when a config predates content_families.
+	if len(scope.ContentFamilies) == 0 {
+		if legacy := strings.TrimSpace(scope.ContentFamily); legacy != "" && !strings.Contains(legacy, ",") {
+			return []string{legacy}
+		}
+	}
+	raw := scope.ContentFamilies
+	if len(raw) == 0 && strings.TrimSpace(scope.ContentFamily) != "" {
+		raw = []string{scope.ContentFamily}
+	}
+	if len(raw) == 0 {
+		raw = []string{"resource"}
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(raw))
+	for _, f := range raw {
+		for _, part := range strings.Split(f, ",") {
+			n := NormalizeContentFamily(part)
+			if n == "" {
+				continue
+			}
+			if _, dup := seen[n]; dup {
+				continue
+			}
+			seen[n] = struct{}{}
+			out = append(out, n)
+		}
+	}
+	if len(out) == 0 {
+		out = []string{"resource"}
+	}
+	return out
 }
 
 // withDefaults returns a copy of the scope with bounded shard families and a
@@ -112,7 +224,9 @@ func (c Config) resolvedScopes() []ScopeConfig {
 func (s ScopeConfig) withDefaults() ScopeConfig {
 	out := s
 	out.AssetTypeFamily = firstNonEmpty(strings.TrimSpace(s.AssetTypeFamily), "mixed")
-	out.ContentFamily = firstNonEmpty(strings.TrimSpace(s.ContentFamily), "resource")
+	out.ContentFamilies = normalizeContentFamilies(s)
+	out.ContentFamily = out.ContentFamilies[0]
+	out.QuotaProjectID = strings.TrimSpace(s.QuotaProjectID)
 	out.LocationBucket = firstNonEmpty(strings.TrimSpace(s.LocationBucket), "global")
 	out.ParentScopeID = strings.TrimSpace(s.ParentScopeID)
 	out.CredentialRef = strings.TrimSpace(s.CredentialRef)
@@ -139,6 +253,8 @@ func (s ScopeConfig) validate() error {
 		return fmt.Errorf("fencing_token must be positive")
 	case s.ScopeID == "":
 		return fmt.Errorf("scope_id could not be derived")
+	case len(s.ContentFamilies) == 0:
+		return fmt.Errorf("content_families must list at least one family")
 	default:
 		return nil
 	}

@@ -166,7 +166,7 @@ func ParseAssetsListPage(raw []byte) (AssetsListPage, error) {
 			IAMPolicyBindings:   parseIAMPolicyBindings(asset.IAMPolicy),
 			Relationships:       parseRelatedAsset(asset.Name, asset.AssetType, asset.Related),
 			DNSRecords:          parseDNSRecords(asset.Name, asset.AssetType, data),
-			ImageReferences:     parseImageReferences(asset.Name, asset.AssetType, data),
+			ImageReferences:     parseImageReferences(asset.Name, asset.AssetType, data, asset.Resource.Data),
 			ServiceAccountEmail: serviceAccountEmail(asset.AssetType, data),
 			UpdateTime:          parseTime(asset.UpdateTime),
 		}
@@ -377,45 +377,6 @@ func parseDNSRecords(assetName, assetType string, data caiResourceDataWire) []DN
 		return nil
 	}
 	return []DNSRecordObservation{record}
-}
-
-func parseImageReferences(assetName, assetType string, data caiResourceDataWire) []ImageReferenceObservation {
-	if !isCloudRunRuntimeAsset(assetType) {
-		return nil
-	}
-	containers := make([]caiContainerWire, 0, len(data.Template.Containers)+len(data.Template.Template.Containers))
-	containers = append(containers, data.Template.Containers...)
-	containers = append(containers, data.Template.Template.Containers...)
-	if len(containers) == 0 {
-		return nil
-	}
-	owner := strings.TrimSpace(assetName)
-	out := make([]ImageReferenceObservation, 0, len(containers))
-	for _, container := range containers {
-		image := strings.TrimSpace(container.Image)
-		if image == "" {
-			continue
-		}
-		out = append(out, ImageReferenceObservation{
-			OwningFullResourceName: owner,
-			ImageReference:         image,
-			ImageDigest:            imageDigestFromReference(image),
-			ContainerName:          strings.TrimSpace(container.Name),
-		})
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-func isCloudRunRuntimeAsset(assetType string) bool {
-	switch strings.TrimSpace(assetType) {
-	case catalog.AssetTypeRunService, catalog.AssetTypeRunJob:
-		return true
-	default:
-		return false
-	}
 }
 
 func dnsManagedZoneName(assetName string) string {

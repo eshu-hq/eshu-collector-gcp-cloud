@@ -29,9 +29,10 @@ Sequence diagram:
 scopes naming different `credential_ref` values return a
 terminal result, because one claim uses one ADC identity. A scan
 that matches `freshness.previousDigest` returns a fact-free
-`unchanged` result. A result over the page budget fails the claim
-as terminal with class `page-budget-exceeded`; it's never split
-into pages. A scope that can't be scanned fails closed with a
+`unchanged` result. A result over the page budget truncates to a
+partial result carrying a collection warning; it's never split
+into pages, and it fails terminal with class `page-budget-exceeded`
+only when even a warning-only result cannot fit. A scope that can't be scanned fails closed with a
 terminal result; no claim reports complete for a scope it didn't
 read.
 

@@ -29,11 +29,18 @@ func FingerprintLabelValues(labels map[string]string, fingerprintKeys []string, 
 	}
 	out := make(map[string]string, len(labels))
 	for k, v := range labels {
-		if _, ok := fingerprint[k]; ok {
-			out[k] = redact.String(v, catalog.RedactionReasonLabel, "gcp_label:"+k, key).Marker
+		trimmedKey := strings.TrimSpace(k)
+		if trimmedKey == "" {
 			continue
 		}
-		out[k] = v
+		if _, ok := fingerprint[k]; ok || IsSensitiveKeyName(trimmedKey) {
+			out[trimmedKey] = redact.String(v, catalog.RedactionReasonLabel, "gcp_label:"+trimmedKey, key).Marker
+			continue
+		}
+		out[trimmedKey] = v
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }

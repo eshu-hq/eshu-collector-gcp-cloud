@@ -60,7 +60,7 @@ func ToSDKResult(claim sdkcollector.Claim, snap CollectedSnapshot) (sdkcollector
 		Generation: sdkcollector.Generation{
 			ID:            snap.Generation.GenerationID,
 			ObservedAt:    snap.Generation.ObservedAt,
-			FreshnessHint: snap.Generation.FreshnessHint,
+			FreshnessHint: freshnessHint(snap),
 		},
 		Facts: facts,
 	}
@@ -101,6 +101,13 @@ func sdkFact(claim sdkcollector.Claim, envelope gcpcloud.Envelope) sdkcollector.
 		},
 		Payload: envelope.Payload,
 	}
+}
+
+func freshnessHint(snap CollectedSnapshot) string {
+	if digest := ContentDigest(snap.Envelopes); digest != "" {
+		return digest
+	}
+	return snap.Generation.FreshnessHint
 }
 
 func countWarnings(envelopes []gcpcloud.Envelope) int {

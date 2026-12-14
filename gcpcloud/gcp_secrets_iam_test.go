@@ -73,13 +73,15 @@ func TestGenerationBuildEmitsGCPSecretsIAMFacts(t *testing.T) {
 		t.Fatalf("gcp permission fact count = %d, want 2", got)
 	}
 
-	// No raw member identity leaks.
+	// Group identity never appears; the service-account principal appears
+	// only as a plaintext member_principal on the IAM policy observation.
 	for _, env := range envelopes {
 		payload := fmt.Sprintf("%#v", env.Payload)
-		for _, forbidden := range []string{"app@demo-proj.iam.gserviceaccount.com", "group:secops"} {
-			if strings.Contains(payload, forbidden) {
-				t.Fatalf("raw member leaked in %s payload: %s", env.FactKind, payload)
-			}
+		if strings.Contains(payload, "group:secops") {
+			t.Fatalf("raw member leaked in %s payload: %s", env.FactKind, payload)
+		}
+		if env.FactKind != GCPIAMPolicyObservationFactKind && strings.Contains(payload, "app@demo-proj.iam.gserviceaccount.com") {
+			t.Fatalf("raw member leaked in %s payload: %s", env.FactKind, payload)
 		}
 	}
 

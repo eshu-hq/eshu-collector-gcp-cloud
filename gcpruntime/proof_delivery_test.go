@@ -92,6 +92,10 @@ func TestExtractedRedactionKeepsRawIdentityOutOfPayloads(t *testing.T) {
 			// design for exact reducer joins; it is not a redaction leak.
 			payload := maps.Clone(envelope.Payload)
 			delete(payload, "full_resource_name")
+			// Intentional rc.25 plaintext structural fields carry these values by design.
+			delete(payload, "record_name")
+			delete(payload, "targets")
+			delete(payload, "member_principals")
 			raw, err := json.Marshal(payload)
 			if err != nil {
 				t.Fatalf("marshal payload: %v", err)

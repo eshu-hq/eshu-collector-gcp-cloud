@@ -1,10 +1,10 @@
 module github.com/eshu-hq/eshu-collector-gcp-cloud
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19
+	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.25
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/metric v1.47.0
 	go.opentelemetry.io/otel/sdk/metric v1.47.0
