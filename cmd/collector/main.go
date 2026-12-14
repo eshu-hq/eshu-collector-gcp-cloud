@@ -248,7 +248,7 @@ func collectFileClaim(inputPath, parentScopeKind, parentScopeID, sourceURI, prev
 // gcp_collection_warning fact and marshals within MaxPageBytes. A partial
 // result is never masked as unchanged.
 func collectSnapshotResult(claim sdk.Claim, snapshot gcpruntime.CollectedSnapshot, limits ResourceUse, previousDigest string, observedAt time.Time) (sdk.Result, string, error) {
-	snapshot.Envelopes = dedupeWarningEnvelopes(snapshot.Envelopes)
+	snapshot.Envelopes = dedupeClaimEnvelopes(snapshot.Envelopes)
 	snapshot, err := fitSnapshotToBudgets(claim, snapshot, limits)
 	if err != nil {
 		return sdk.Result{}, "", err

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	collector "github.com/eshu-hq/eshu-collector-gcp-cloud"
-	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/redact"
@@ -277,11 +276,9 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 // one oversized scope cannot discard all evidence. An empty drain stays
 // terminal.
 func drainLiveSnapshots(ctx context.Context, source *gcpruntime.Source, limits ResourceUse) (gcpruntime.CollectedSnapshot, string, error) {
-	var envelopes []gcpcloud.Envelope
 	var first gcpruntime.CollectedSnapshot
-	warningIndex := make(map[warningEnvelopeKey]int)
+	merger := newLiveEnvelopeMerger(limits)
 	partial := false
-	byteCount := 0
 drain:
 	for {
 		snapshot, ok, err := source.Next(ctx)
@@ -295,37 +292,21 @@ drain:
 			first = snapshot
 		}
 		partial = partial || snapshot.Partial
+		parentScope := snapshotParentScopeKey(snapshot.Scope)
 		for _, envelope := range snapshot.Envelopes {
-			if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
-				key := warningEnvelopeKey{factKind: envelope.FactKind, stableKey: envelope.StableFactKey}
-				if idx, exists := warningIndex[key]; exists {
-					envelopes[idx] = coalesceWarningEnvelope(envelopes[idx], envelope)
-					continue
-				}
-			}
-			if limits.MaxRecordsPerClaim > 0 && len(envelopes) >= limits.MaxRecordsPerClaim {
+			if merger.add(parentScope, envelope) {
 				partial = true
 				break drain
 			}
-			size := gcpruntime.EnvelopeBytes(envelope)
-			if limits.MaxPageBytes > 0 && len(envelopes) > 0 && byteCount+size > limits.MaxPageBytes {
-				partial = true
-				break drain
-			}
-			byteCount += size
-			if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
-				warningIndex[warningEnvelopeKey{factKind: envelope.FactKind, stableKey: envelope.StableFactKey}] = len(envelopes)
-			}
-			envelopes = append(envelopes, envelope)
 		}
 	}
-	if len(envelopes) == 0 {
+	if len(merger.envelopes) == 0 {
 		return gcpruntime.CollectedSnapshot{}, "live-scope-empty", nil
 	}
 	merged := first
-	merged.Envelopes = envelopes
+	merged.Envelopes = merger.envelopes
 	merged.Partial = partial
-	merged.Generation.FreshnessHint = gcpruntime.ContentDigest(envelopes)
+	merged.Generation.FreshnessHint = gcpruntime.ContentDigest(merger.envelopes)
 	return merged, "", nil
 }
 

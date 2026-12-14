@@ -95,6 +95,48 @@ func TestExtractedSDKResultBoundary(t *testing.T) {
 	}
 }
 
+// TestToSDKResultAlignsSourceRefScopeIDToClaim proves that multi-family or
+// component-scoped claims stamp claim.Scope.ID onto every emitted fact's
+// SourceRef.ScopeID so the SDK host validator never rejects sub-shard scope IDs,
+// while preserving envelope.SourceRef.ScopeID when claim.Scope.ID is empty.
+func TestToSDKResultAlignsSourceRefScopeIDToClaim(t *testing.T) {
+	t.Parallel()
+
+	source := proof8856LiveSource(t)
+	collected, ok, err := source.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("Next() ok=%v err=%v", ok, err)
+	}
+
+	claim := proofClaim(collected.Scope, collected.Generation, 7)
+	claim.Scope.ID = "gcp:project:boat-trader:mixed:resource:global"
+	result, err := ToSDKResult(claim, collected)
+	if err != nil {
+		t.Fatalf("ToSDKResult(aligned) error = %v", err)
+	}
+	if len(result.Facts) == 0 {
+		t.Fatal("ToSDKResult(aligned) emitted no facts")
+	}
+	for i, fact := range result.Facts {
+		if fact.SourceRef.ScopeID != claim.Scope.ID {
+			t.Fatalf("fact[%d] source_ref.scope_id = %q, want claim scope %q", i, fact.SourceRef.ScopeID, claim.Scope.ID)
+		}
+	}
+
+	blankScopeClaim := claim
+	blankScopeClaim.Scope.ID = ""
+	fallback, err := ToSDKResult(blankScopeClaim, collected)
+	if err != nil {
+		t.Fatalf("ToSDKResult(blank scope) error = %v", err)
+	}
+	for i, fact := range fallback.Facts {
+		want := collected.Envelopes[i].SourceRef.ScopeID
+		if fact.SourceRef.ScopeID != want {
+			t.Fatalf("fallback fact[%d] source_ref.scope_id = %q, want envelope scope %q", i, fact.SourceRef.ScopeID, want)
+		}
+	}
+}
+
 // TestExtractedPartialScopeMapsToPartialResult proves the documented
 // forbidden/partial mapping end to end: a warning-bearing scope marks its
 // snapshot partial, and ToSDKResult converts that into a partial Result with

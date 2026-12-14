@@ -85,6 +85,10 @@ func ExhaustedResult(claim sdkcollector.Claim) sdkcollector.Result {
 }
 
 func sdkFact(claim sdkcollector.Claim, envelope gcpcloud.Envelope) sdkcollector.Fact {
+	scopeID := envelope.SourceRef.ScopeID
+	if claimScopeID := strings.TrimSpace(claim.Scope.ID); claimScopeID != "" {
+		scopeID = claimScopeID
+	}
 	return sdkcollector.Fact{
 		Kind:             envelope.FactKind,
 		SchemaVersion:    envelope.SchemaVersion,
@@ -93,7 +97,7 @@ func sdkFact(claim sdkcollector.Claim, envelope gcpcloud.Envelope) sdkcollector.
 		ObservedAt:       envelope.ObservedAt,
 		SourceRef: sdkcollector.SourceRef{
 			SourceSystem: claim.SourceSystem,
-			ScopeID:      envelope.SourceRef.ScopeID,
+			ScopeID:      scopeID,
 			GenerationID: envelope.SourceRef.GenerationID,
 			FactKey:      envelope.SourceRef.FactKey,
 			URI:          envelope.SourceRef.SourceURI,
