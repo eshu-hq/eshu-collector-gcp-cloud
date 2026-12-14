@@ -7,37 +7,6 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 )
 
-type warningEnvelopeKey struct {
-	factKind  string
-	stableKey string
-}
-
-// dedupeWarningEnvelopes coalesces duplicate gcp_collection_warning envelopes
-// that share the same (FactKind, StableFactKey) so the merged SDK result never
-// contains conflicting duplicate stable keys. Non-warning envelopes are
-// preserved in order.
-func dedupeWarningEnvelopes(envelopes []gcpcloud.Envelope) []gcpcloud.Envelope {
-	if len(envelopes) < 2 {
-		return envelopes
-	}
-	out := make([]gcpcloud.Envelope, 0, len(envelopes))
-	seen := make(map[warningEnvelopeKey]int)
-	for _, env := range envelopes {
-		if env.FactKind != gcpcloud.GCPCollectionWarningFactKind {
-			out = append(out, env)
-			continue
-		}
-		key := warningEnvelopeKey{factKind: env.FactKind, stableKey: env.StableFactKey}
-		if idx, exists := seen[key]; exists {
-			out[idx] = coalesceWarningEnvelope(out[idx], env)
-			continue
-		}
-		seen[key] = len(out)
-		out = append(out, env)
-	}
-	return out
-}
-
 func coalesceWarningEnvelope(existing, incoming gcpcloud.Envelope) gcpcloud.Envelope {
 	merged := existing
 	if existing.Payload != nil || incoming.Payload != nil {

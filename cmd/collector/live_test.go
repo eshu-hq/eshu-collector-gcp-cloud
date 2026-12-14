@@ -378,7 +378,7 @@ func TestDrainLiveSnapshotsMergesScopes(t *testing.T) {
 	}
 	pages := map[string][]gcpcloud.AssetsListPage{
 		"drain-a": {drainTestPage(t, "assets_list_iam_policy.json")},
-		"drain-b": {drainTestPage(t, "assets_list_iam_policy.json")},
+		"drain-b": {drainTestPage(t, "assets_list_dns_record.json")},
 	}
 	source, resolved := drainTestSource(t, scopes, pages)
 	merged, reason, err := drainLiveSnapshots(context.Background(), source, drainLimits(5000))
