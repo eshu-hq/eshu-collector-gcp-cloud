@@ -124,6 +124,8 @@ const (
 	// AssetTypeRunJob is the CAI asset type for a Cloud Run job, handled
 	// alongside services for container image references.
 	AssetTypeRunJob = "run.googleapis.com/Job"
+	// AssetTypeCloudFunctionsFunction is the CAI asset type for a Cloud Functions function.
+	AssetTypeCloudFunctionsFunction = "cloudfunctions.googleapis.com/Function"
 )
 
 // StorageBucketResourceNamePrefixFmt is a plain string prefix, not a

@@ -242,10 +242,17 @@ func collectFileClaim(inputPath, parentScopeKind, parentScopeID, sourceURI, prev
 }
 
 // collectSnapshotResult converts one drained snapshot into the bounded SDK
-// result both the file and live paths return: per-payload and per-page
-// budgets fail closed with terminal results, and the unchanged digest
-// short-circuits repeat claims.
+// result both the file and live paths return. A per-fact payload over
+// MaxPayloadBytes still fails terminal, but a claim that only exceeds the
+// record or page byte budget truncates to a partial result that carries a
+// gcp_collection_warning fact and marshals within MaxPageBytes. A partial
+// result is never masked as unchanged.
 func collectSnapshotResult(claim sdk.Claim, snapshot gcpruntime.CollectedSnapshot, limits ResourceUse, previousDigest string, observedAt time.Time) (sdk.Result, string, error) {
+	snapshot.Envelopes = dedupeClaimEnvelopes(snapshot.Envelopes)
+	snapshot, err := fitSnapshotToBudgets(claim, snapshot, limits)
+	if err != nil {
+		return sdk.Result{}, "", err
+	}
 	result, err := gcpruntime.ToSDKResult(claim, snapshot)
 	if err != nil {
 		return sdk.Result{}, "", err
@@ -260,12 +267,17 @@ func collectSnapshotResult(claim sdk.Claim, snapshot gcpruntime.CollectedSnapsho
 		}
 	}
 	outcomeDigest := digestEvidence(snapshot.Envelopes)
-	if unchanged, done := unchangedOutcome(claim, previousDigest, outcomeDigest); done {
-		return unchanged, "", nil
+	if !snapshot.Partial {
+		if unchanged, done := unchangedOutcome(claim, previousDigest, outcomeDigest); done {
+			return unchanged, "", nil
+		}
 	}
 	if encoded, err := json.Marshal(result); err != nil {
 		return sdk.Result{}, "", fmt.Errorf("encode result: %w", err)
-	} else if len(encoded) > limits.MaxPageBytes {
+	} else if limits.MaxPageBytes > 0 && len(encoded) > limits.MaxPageBytes {
+		// fitSnapshotToBudgets already trims against the real marshalled
+		// result, so reaching here means even a warning-only result
+		// cannot fit the configured page budget.
 		return terminalResult(claim, observedAt, "page-budget-exceeded"), "", nil
 	}
 	return result, outcomeDigest, nil

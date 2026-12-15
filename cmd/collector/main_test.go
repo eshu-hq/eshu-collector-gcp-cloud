@@ -391,9 +391,11 @@ func TestBlankSourceURIRejectsEmpty(t *testing.T) {
 	}
 }
 
-// TestPageBudgetFailsClosed proves an encoded result larger than the page
-// bound fails terminal with page-budget-exceeded instead of emitting an
-// over-budget stdout write the host would reject mid-stream.
+// TestPageBudgetFailsClosed proves the last-resort budget guard: with a
+// page bound so small that even a warning-only partial result cannot
+// fit, the claim fails terminal with page-budget-exceeded instead of
+// emitting an over-budget stdout write the host would reject mid-stream.
+// Ordinary over-budget claims truncate to partial (budget_37_test.go).
 func TestPageBudgetFailsClosed(t *testing.T) {
 	t.Parallel()
 

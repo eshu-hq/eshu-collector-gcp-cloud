@@ -378,7 +378,7 @@ func TestDrainLiveSnapshotsMergesScopes(t *testing.T) {
 	}
 	pages := map[string][]gcpcloud.AssetsListPage{
 		"drain-a": {drainTestPage(t, "assets_list_iam_policy.json")},
-		"drain-b": {drainTestPage(t, "assets_list_iam_policy.json")},
+		"drain-b": {drainTestPage(t, "assets_list_dns_record.json")},
 	}
 	source, resolved := drainTestSource(t, scopes, pages)
 	merged, reason, err := drainLiveSnapshots(context.Background(), source, drainLimits(5000))
@@ -421,8 +421,8 @@ func TestDrainLiveSnapshotsEmpty(t *testing.T) {
 	}
 }
 
-// TestDrainLiveSnapshotsOverBudget proves an oversized drain reports terminal
-// instead of an oversized complete result.
+// TestDrainLiveSnapshotsOverBudget proves an oversized drain truncates to
+// the budget and returns a partial snapshot instead of a terminal result.
 func TestDrainLiveSnapshotsOverBudget(t *testing.T) {
 	t.Parallel()
 
@@ -431,12 +431,21 @@ func TestDrainLiveSnapshotsOverBudget(t *testing.T) {
 		"drain-big": {drainTestPage(t, "assets_list_iam_policy.json")},
 	}
 	source, _ := drainTestSource(t, scopes, pages)
-	_, reason, err := drainLiveSnapshots(context.Background(), source, drainLimits(1))
+	merged, reason, err := drainLiveSnapshots(context.Background(), source, drainLimits(1))
 	if err != nil {
 		t.Fatalf("drainLiveSnapshots: %v", err)
 	}
-	if reason != "fact-budget-exceeded" {
-		t.Fatalf("terminal reason = %q, want fact-budget-exceeded", reason)
+	if reason != "" {
+		t.Fatalf("terminal reason = %q, want empty partial truncation", reason)
+	}
+	if !merged.Partial {
+		t.Fatal("merged.Partial = false, want true on budget truncation")
+	}
+	if len(merged.Envelopes) != 1 {
+		t.Fatalf("envelopes = %d, want 1 truncated to budget", len(merged.Envelopes))
+	}
+	if merged.Generation.FreshnessHint == "" {
+		t.Fatal("FreshnessHint empty, want deterministic content digest")
 	}
 }
 

@@ -20,8 +20,10 @@ const (
 	// defaultMaxPageBytes is the documented single-shot document budget on
 	// default caps. Operators who raise the host stdout_limit_bytes raise
 	// limits.maxPageBytes to match. Unlike the AWS satellite there is no
-	// v1alpha3 continuation: an over-budget document fails the claim
-	// terminal with class page-budget-exceeded instead of paging.
+	// v1alpha3 continuation: an over-budget document truncates to a
+	// partial result with a collection warning instead of paging, and
+	// fails terminal with class page-budget-exceeded only when even a
+	// warning-only result cannot fit.
 	defaultMaxPageBytes = int(defaultStdoutLimitBytes - pageEnvelopeHeadroomBytes)
 )
 

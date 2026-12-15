@@ -112,7 +112,7 @@ func (c LiveClient) FetchPage(ctx context.Context, req PageRequest) (gcpcloud.As
 
 	attempts := c.maxAttempts()
 	for attempt := 1; attempt <= attempts; attempt++ {
-		page, retryable, err := c.fetchAttempt(ctx, endpoint, token)
+		page, retryable, err := c.fetchAttempt(ctx, endpoint, token, req.Scope.QuotaProjectID)
 		if err == nil {
 			return page, nil
 		}
@@ -135,6 +135,7 @@ func (c LiveClient) fetchAttempt(
 	ctx context.Context,
 	endpoint string,
 	token *oauth2.Token,
+	scopeQuotaProjectID string,
 ) (gcpcloud.AssetsListPage, bool, error) {
 	attemptCtx, cancel := context.WithTimeout(ctx, c.requestTimeout())
 	defer cancel()
@@ -143,14 +144,28 @@ func (c LiveClient) fetchAttempt(
 		return gcpcloud.AssetsListPage{}, false, errors.New("build gcp live assets.list request")
 	}
 	token.SetAuthHeader(httpReq)
-	if quotaProject := strings.TrimSpace(c.QuotaProjectID); quotaProject != "" {
+	// Scope-level quota project wins over the client default: one client
+	// serves many scopes, and the scope names its own quota consumer.
+	if quotaProject := firstNonEmpty(strings.TrimSpace(scopeQuotaProjectID), strings.TrimSpace(c.QuotaProjectID)); quotaProject != "" {
 		httpReq.Header.Set("x-goog-user-project", quotaProject)
 	}
 
 	resp, err := c.httpClient().Do(httpReq)
 	if err != nil {
 		if attemptCtx.Err() != nil {
-			return gcpcloud.AssetsListPage{}, false, attemptCtx.Err()
+			if ctx.Err() != nil {
+				return gcpcloud.AssetsListPage{}, false, ctx.Err()
+			}
+			// Only the per-attempt deadline fired. That is a degradable
+			// provider failure, so retries may recover and, if they do
+			// not, earlier shards keep their facts as a partial result
+			// instead of the whole claim failing on a raw timeout.
+			return gcpcloud.AssetsListPage{}, true, ProviderWarning{
+				WarningKind: catalog.WarningKindUnavailable,
+				Outcome:     catalog.OutcomeUnavailable,
+				Reason:      "cloud asset inventory request timed out",
+				Retryable:   true,
+			}
 		}
 		return gcpcloud.AssetsListPage{}, true, ProviderWarning{
 			WarningKind: catalog.WarningKindUnavailable,

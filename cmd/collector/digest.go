@@ -4,36 +4,21 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
+	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
-// digestEvidence computes the opaque evidence digest for one emission: a
-// hash over the sorted fact kinds, stable keys, and payload bytes. An empty
+// digestEvidence computes the opaque evidence digest for one emission. It
+// delegates to gcpruntime.ContentDigest, the single digest implementation,
+// so the unchanged check and the SDK FreshnessHint always agree and both
+// exclude volatile per-poll timestamps such as read_time. An empty
 // envelope set yields no digest, so an empty scan never reads as unchanged
 // evidence and never advances the freshness signal.
 func digestEvidence(envelopes []gcpcloud.Envelope) string {
-	if len(envelopes) == 0 {
-		return ""
-	}
-	parts := make([]string, 0, len(envelopes))
-	for _, envelope := range envelopes {
-		payload, err := json.Marshal(envelope.Payload)
-		if err != nil {
-			payload = []byte(strings.TrimSpace(envelope.StableFactKey))
-		}
-		parts = append(parts, envelope.FactKind+"\x00"+envelope.StableFactKey+"\x00"+string(payload))
-	}
-	sort.Strings(parts)
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x01")))
-	return "gcp:" + hex.EncodeToString(sum[:])
+	return gcpruntime.ContentDigest(envelopes)
 }
 
 // healthDigest selects the digest the health monitor records for one

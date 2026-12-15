@@ -43,10 +43,13 @@ type DNSRecordObservation struct {
 }
 
 // NewDNSRecordEnvelope builds the durable gcp_dns_record fact for one Cloud DNS
-// record. The record name and every target are fingerprinted with the redaction
-// key so no DNS name text reaches durable facts; the record type and TTL stay as
-// bounded evidence. The stable fact key is derived from the zone identity, record
-// type, and raw record name (hashed by stableID, never exposed).
+// record. The record name and every target are always fingerprinted with the
+// redaction key. Plaintext record_name and targets are added only for
+// structural record types with non-sensitive values; TXT and SPF records and
+// sensitive-looking names or targets stay fingerprint-only. The record type
+// and TTL stay as bounded evidence. The stable fact key is derived from the
+// zone identity, record type, and raw record name (hashed by stableID, never
+// exposed).
 //
 // It fails closed on a missing zone, a missing record type, a missing record
 // name, or a zero redaction key.
@@ -69,7 +72,9 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 	if recordName == "" {
 		return Envelope{}, fmt.Errorf("gcp dns record observation requires record_name")
 	}
-	targets, targetsTruncated := fingerprintDNSTargets(obs.Targets, recordType, key)
+	sortedRawTargets, targetsTruncated := sortedDNSTargets(obs.Targets)
+	targets := fingerprintSortedDNSTargets(sortedRawTargets, recordType, key)
+	plaintextTargets := plaintextDNSTargets(recordType, sortedRawTargets)
 	recordNameFingerprint := dnsRecordNameFingerprint(recordName, recordType, key)
 
 	stableKey := stableID(GCPDNSRecordFactKind, map[string]any{
@@ -80,9 +85,8 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 	})
 
 	projectID := strings.TrimSpace(ProjectIDFromFullName(zoneName))
-	// fingerprintDNSTargets bounds targets to catalog.MaxDNSRecordTargets before
-	// this widening conversion.
-	// #nosec G115 -- len(targets) is capped at 100 by fingerprintDNSTargets.
+	// sortedDNSTargets caps targets at catalog.MaxDNSRecordTargets before
+	// this widening conversion, so the count always fits.
 	targetCount := int64(len(targets))
 	payload, err := factschema.EncodeGCPDNSRecord(gcpv1.DNSRecord{
 		ManagedZoneFullResourceName: zoneName,
@@ -93,6 +97,8 @@ func NewDNSRecordEnvelope(obs DNSRecordObservation, key redact.Key) (Envelope, e
 		TargetCount:                 &targetCount,
 		TargetTruncated:             &targetsTruncated,
 		TTLSeconds:                  &obs.TTLSeconds,
+		RecordName:                  plaintextDNSRecordName(recordType, recordName),
+		Targets:                     plaintextTargets,
 	})
 	if err != nil {
 		return Envelope{}, fmt.Errorf("encode gcp_dns_record payload: %w", err)
@@ -117,9 +123,7 @@ func dnsRecordNameFingerprint(recordName, recordType string, key redact.Key) str
 	return redact.String(recordName, catalog.RedactionReasonDNSRecordName, catalog.RedactionReasonDNSRecordName+":"+recordType, key).Marker
 }
 
-// fingerprintDNSTargets fingerprints each non-blank DNS target, de-duplicating
-// and bounding the set, returning the fingerprints and whether truncated.
-func fingerprintDNSTargets(targets []string, recordType string, key redact.Key) ([]string, bool) {
+func sortedDNSTargets(targets []string) ([]string, bool) {
 	seen := make(map[string]struct{}, len(targets))
 	for _, t := range targets {
 		if trimmed := strings.TrimSpace(t); trimmed != "" {
@@ -139,9 +143,16 @@ func fingerprintDNSTargets(targets []string, recordType string, key redact.Key) 
 		raw = raw[:catalog.MaxDNSRecordTargets]
 		truncated = true
 	}
-	out := make([]string, 0, len(raw))
-	for _, t := range raw {
+	return raw, truncated
+}
+
+func fingerprintSortedDNSTargets(sortedRaw []string, recordType string, key redact.Key) []string {
+	if len(sortedRaw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(sortedRaw))
+	for _, t := range sortedRaw {
 		out = append(out, redact.String(t, catalog.RedactionReasonDNSTarget, catalog.RedactionReasonDNSTarget+":"+recordType, key).Marker)
 	}
-	return out, truncated
+	return out
 }
