@@ -60,9 +60,9 @@ calls:
 
 | Call | Endpoint in code | Permission it needs |
 |---|---|---|
-| List assets (one page per request) | `GET https://cloudasset.googleapis.com/v1/{organizations\|folders\|projects}/{parent_scope_id}/assets` with `contentType`, `assetTypes`, and `pageSize`/`pageToken` query parameters | `cloudasset.assets.listResource`, `cloudasset.assets.listIamPolicy`, or `cloudasset.assets.listRelationship`, matching the shard's content family |
-| List directly attached tags (only when `direct_tags_enabled` is true) | `GET https://cloudresourcemanager.googleapis.com/v3/tagBindings?parent={full_resource_name}` | `resourcemanager.tagBindings.list` |
-| List effective tags (only when `effective_tags_enabled` is true) | `GET https://cloudresourcemanager.googleapis.com/v3/effectiveTags?parent={full_resource_name}` | `resourcemanager.effectiveTags.list` |
+| List assets (one page per request) | `GET https://cloudasset.googleapis.com/v1/{organizations\|folders\|projects}/{parent_scope_id}/assets` with `contentType`, `assetTypes`, and `pageSize`/`pageToken` query parameters | `cloudasset.assets.listResource` for `RESOURCE` and `RELATIONSHIP` content types, `cloudasset.assets.listIamPolicy` for `IAM_POLICY` |
+| List directly attached tags (only when `direct_tags_enabled` is true) | `GET https://cloudresourcemanager.googleapis.com/v3/tagBindings?parent={full_resource_name}` | Per-resource `<service>.<resource>.listTagBindings` permissions (e.g. `resourcemanager.hierarchyNodes.listTagBindings` for organizations, folders, and projects, plus the matching per-service permissions such as `compute.instances.listTagBindings` or `storage.buckets.listTagBindings` for scanned asset types); bundled in `roles/resourcemanager.tagViewer` |
+| List effective tags (only when `effective_tags_enabled` is true) | `GET https://cloudresourcemanager.googleapis.com/v3/effectiveTags?parent={full_resource_name}` | Per-resource `<service>.<resource>.listEffectiveTags` permissions (e.g. `resourcemanager.hierarchyNodes.listEffectiveTags` for organizations, folders, and projects, plus the matching per-service permissions such as `compute.instances.listEffectiveTags` or `storage.buckets.listEffectiveTags` for scanned asset types); bundled in `roles/resourcemanager.tagViewer` |
 | Quota project header (only when `quota_project_id` is set) | `x-goog-user-project: {quota_project_id}` on the calls above | `serviceusage.services.use` on the quota project |
 
 Content families beyond the three in the example
@@ -91,7 +91,7 @@ scope.
 | `roles/resourcemanager.tagViewer` | The target organization, folder, or project | Only when `direct_tags_enabled` or `effective_tags_enabled` is true |
 | `roles/serviceusage.serviceUsageConsumer` | The `quota_project_id` project (a different resource than the target, so it is a separate binding) | Only when `quota_project_id` is set |
 
-Do not grant `roles/cloud-platform` or any write role: none of
+Do not grant the broad basic roles (`roles/owner`, `roles/editor`, `roles/viewer`) or any write role: none of
 the calls above need one, and the collector never makes a write
 call to be authorized.
 
@@ -108,26 +108,25 @@ description: Read-only Cloud Asset Inventory and tag reads for the Eshu GCP coll
 includedPermissions:
   - cloudasset.assets.listResource
   - cloudasset.assets.listIamPolicy
-  - cloudasset.assets.listRelationship
-  # Uncomment only for scopes with direct_tags_enabled / effective_tags_enabled:
-  # - resourcemanager.tagBindings.list
-  # - resourcemanager.effectiveTags.list
   # Uncomment only on the quota project, only when quota_project_id is set:
   # - serviceusage.services.use
 stage: GA
 ```
 
-Bind the Cloud Asset Inventory (and, when enabled, tag)
-permissions on each target organization, folder, or project the
-scopes name. Bind `serviceusage.services.use` separately on the
-quota project when `quota_project_id` is set; one claim carries
-at most one quota project, and scopes naming different
-`credential_ref` values return a terminal result.
+Bind the Cloud Asset Inventory permissions on each target
+organization, folder, or project the scopes name. When tag
+reads are enabled (`direct_tags_enabled` or
+`effective_tags_enabled`), bind `roles/resourcemanager.tagViewer`
+alongside the custom role — or grant the exact per-resource
+`*.listTagBindings` / `*.listEffectiveTags` permissions for the
+scanned asset types. Bind `serviceusage.services.use` separately
+on the quota project when `quota_project_id` is set; one claim
+carries at most one quota project.
 
 Redaction key material comes only from the `ESHU_GCP_REDACTION_KEY`
 environment variable; config names that variable, never its value.
-One claim uses one ADC identity, so scopes naming different
-`credential_ref` values return a terminal result.
+One claim uses one ADC identity and one quota project, so scopes
+naming different `credential_ref` values return a terminal result.
 
 ## Environment variables
 
