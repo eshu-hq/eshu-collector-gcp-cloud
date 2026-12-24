@@ -23,6 +23,6 @@ deploys:
    then seed activations from the published digest as shown above.
 
 Before tagging, run the local gate from
-[Contributing](../contributing/README.md) and re-read
+[CONTRIBUTING.md](../../CONTRIBUTING.md) and re-read
 [manifest.yaml](../../manifest.yaml): the manifest version, the
 git tag, and the pinned image digest must agree.

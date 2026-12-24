@@ -1,0 +1,29 @@
+{
+  "collector_instance_id": "gcp-cloud-primary",
+  "scopes": [
+    {
+      "parent_scope_kind": "project",
+      "parent_scope_id": "my-project",
+      "credential_ref": "gcp-readonly-sa",
+      "asset_type_family": "mixed",
+      "content_families": ["RESOURCE", "IAM_POLICY", "RELATIONSHIP"],
+      "direct_tags_enabled": false,
+      "effective_tags_enabled": false,
+      "quota_project_id": "",
+      "location_bucket": "global"
+    }
+  ],
+  "source": {
+    "redactionKeyEnv": "ESHU_GCP_REDACTION_KEY",
+    "sourceURI": "https://example.invalid/source/gcp-cloud"
+  },
+  "freshness": {
+    "previousDigest": ""
+  },
+  "limits": {
+    "maxRecordsPerClaim": 5000,
+    "maxPayloadBytes": 65536,
+    "claimTimeoutSeconds": 300,
+    "maxPageBytes": 4128768
+  }
+}

@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 )
 
-// TestSourceDrainStampsScopeSourceURI is the eshu-hq/eshu#8856 follow-up
+// TestSourceDrainStampsScopeSourceURI is the follow-up
 // regression: resource observations leave the extractors without a source
 // URI, and the SDK host validator fails every result terminally with
 // invalid_result when a fact source_ref.uri is blank. The drain must stamp

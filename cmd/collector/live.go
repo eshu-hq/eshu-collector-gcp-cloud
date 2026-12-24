@@ -254,7 +254,7 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 	}
 	// The host validates the returned generation against the claim it
 	// issued: an unbound drain echoes a derived digest and fails every run
-	// terminally with invalid_result (#8856). A claim the binding rejects
+	// terminally with invalid_result. A claim the binding rejects
 	// is a host contract violation, so it fails hard instead of reporting
 	// a terminal result under a generation the host cannot accept.
 	if err := source.BindClaim(plan.claim); err != nil {

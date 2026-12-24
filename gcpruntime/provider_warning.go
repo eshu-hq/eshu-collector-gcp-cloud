@@ -8,7 +8,7 @@ import "fmt"
 // Provenance: ProviderWarning ported from
 // go/internal/collector/gcpcloud/gcpruntime/liveclient.go at core commit
 // 57d11add46. Only the warning carrier travels with this extraction; the
-// LiveClient REST transport is ported (eshu-hq/eshu#8856): the collector
+// LiveClient REST transport is ported: the collector
 // reads CAI directly over ADC. The retryable-transport follow-up stays
 // open (SHIM_MAP section 6.4): transport errors surface, not retries.
 

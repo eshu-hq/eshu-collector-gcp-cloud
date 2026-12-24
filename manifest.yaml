@@ -6,7 +6,7 @@ metadata:
   publisher: eshu-hq
   version: 0.1.4
 spec:
-  # Floor demonstrated by the ops-qa cutover (eshu-hq/eshu#8856): the same
+  # Floor demonstrated by the ops-qa cutover: the same
   # range the sibling aws-cloud satellite declares, and the chart's
   # install gate requires it (spec.compatibleCore is required on a dev
   # core). The satellite speaks collector-sdk/v1alpha1 against that core.
@@ -23,7 +23,7 @@ spec:
   artifacts:
     - platform: linux/amd64
       # Exact pin for the 0.1.4 release: the tagged image built from v0.1.4
-      # (source-URI stamp for eshu-hq/eshu#8856). The seed installer stamps
+      # (source-URI stamp). The seed installer stamps
       # the deployed reference at install time.
       image: ghcr.io/eshu-hq/eshu-collector-gcp-cloud@sha256:06cc0b5747226adea1d753df61b097930bb8220e17c838346e6a1b2bec840a38
   emittedFacts:

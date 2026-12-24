@@ -48,8 +48,8 @@ func (s *Source) NextClaimed(
 // every configured scope so a static drain (live collection or file replay)
 // collects under the exact generation the SDK host validator checks the
 // result against. A drain that keeps its static (or derived) generation id
-// fails every run terminally with invalid_result, which is the eshu-hq/eshu#8856
-// production failure this binding closes.
+// fails every run terminally with invalid_result; this binding closes
+// that production failure.
 //
 // The identity checks mirror scopeForClaim: collector kind, source system,
 // instance, generation presence, source-run agreement, and a positive int64

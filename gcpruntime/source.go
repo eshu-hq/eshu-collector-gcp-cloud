@@ -159,8 +159,8 @@ func scopeSourceURI(scopeCfg ScopeConfig) string {
 
 // stampSourceURI fills a blank resource observation source URI with the
 // collection-scope URI so the SDK host validator — which requires every fact
-// source_ref.uri — accepts the result (eshu-hq/eshu#8856: blank URIs failed
-// every run terminally once generation binding landed). An extractor-set URI
+// source_ref.uri — accepts the result (blank URIs failed every run
+// terminally once generation binding landed). An extractor-set URI
 // wins; the stamp never overwrites one.
 func stampSourceURI(resources []gcpcloud.ResourceObservation, scopeCfg ScopeConfig) {
 	uri := scopeSourceURI(scopeCfg)

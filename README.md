@@ -1,9 +1,5 @@
 # eshu-collector-gcp-cloud
 
-**Status: pre-release.** Eshu core still owns this data in
-production. This repo has no authority to publish facts on its own
-yet.
-
 In a nutshell: this collector reads Google Cloud asset data and
 hands Eshu evidence about what exists in a scope, how those
 resources relate, and who can access them. Eshu can then answer
@@ -45,6 +41,44 @@ It starts `./collector --sdk-stdio`, writes one
 from stdout. The host owns admission and storage; this binary
 never commits facts itself.
 
+## Quickstart (no Google Cloud account needed)
+
+```bash
+go run ./cmd/collector --input testdata/complete.json
+```
+
+That collects one claim from the checked-in fixture and writes
+one SDK result document to stdout. See
+[Getting started](docs/getting-started/README.md) for what to
+expect back.
+
+## Configuration at a glance
+
+The host request `config` object is the configuration; copy
+[`config.example.json`](config.example.json) as the starting
+shape. It shows one project scope across the `RESOURCE`,
+`IAM_POLICY`, and `RELATIONSHIP` content families. Full field
+reference: [Configuration](docs/reference/configuration.md).
+
+Live reads are GET-only and authorized by scoped, read-only IAM
+roles on the target scope — never by the broad OAuth token scope
+alone (see [Credentials and least
+privilege](docs/reference/configuration.md#credentials-and-least-privilege)):
+
+| Role | Grant on | Required when |
+|---|---|---|
+| `roles/cloudasset.viewer` | Target org, folder, or project | Always |
+| `roles/resourcemanager.tagViewer` | Target org, folder, or project | `direct_tags_enabled` or `effective_tags_enabled` is true |
+| `roles/serviceusage.serviceUsageConsumer` | The `quota_project_id` project | `quota_project_id` is set |
+
+Environment variables the collector and its seed command read:
+
+| Variable | Required | What it does |
+|---|---|---|
+| `ESHU_GCP_REDACTION_KEY` | Live claims | Redaction key material; config names it via `source.redactionKeyEnv` and never holds its value |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Live claims using a credentials file | Standard ADC pointer read by the Google ADC library; metadata-server and Workload Identity Federation credentials need no variable |
+| `COLLECTOR_IMAGE_REF` | `seed` only, when `--image-ref` is omitted | Digest-pinned image reference stamped into the seeded manifest |
+
 ## Documentation
 
 Start at the [docs index](docs/README.md). Shortcuts people use most:
@@ -61,6 +95,7 @@ Start at the [docs index](docs/README.md). Shortcuts people use most:
 - [eshu](https://github.com/eshu-hq/eshu), Eshu core
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk), collector and fact-schema contracts
 - [eshu-deploy](https://github.com/eshu-hq/eshu-deploy), deployment charts and activations
+- [Collector authoring](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/collector-authoring.md) and [community extension authoring](https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/community-extension-authoring.md) in Eshu core
 - [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and the 31-repo [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
 
 ## Development

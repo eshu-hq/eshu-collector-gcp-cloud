@@ -1,9 +1,14 @@
 # Configuration
 
-There's no `config.example.*` file in this repo. The host request
-`config` object is the configuration. A request with `source.input`
-takes the fixture-file path; a request without it must carry the
-live fields below.
+[`config.example.json`](../../config.example.json) at the repo
+root is the starting shape. It is the host request `config`
+object — the JSON value the Eshu host sends in the
+`collector-sdk/v1alpha1` request's `config` field — showing one
+project scope across the `RESOURCE`, `IAM_POLICY`, and
+`RELATIONSHIP` content families. Copy it and adjust the scope,
+credential reference, and limits for your activation. A request
+with `source.input` takes the fixture-file path; a request
+without it must carry the live fields below.
 
 | Name | Required | Default | What it does |
 |---|---|---|---|
@@ -45,21 +50,96 @@ go run ./cmd/collector --input testdata/complete.json
 
 Config names a credential with `credential_ref`; it never holds a
 secret value. Live reads use Application Default Credentials (ADC,
-Google Cloud's standard credential lookup) and only GET
-`assets.list` calls, plus opt-in read-only tag listing calls when a
-scope enables them in code. The OAuth scope requested in code is
-`https://www.googleapis.com/auth/cloud-platform`, which
-`assets.list` accepts. The collector itself only reads; it never
-calls a write API.
+Google Cloud's standard credential lookup). The collector itself
+only reads; it never calls a write API.
 
-This repo doesn't name a specific IAM role, so grant the named
-credential only the read access the claimed scope needs and stop
-there.
+### What the collector calls
+
+Every live call is an HTTP GET. There are no other Google Cloud
+calls:
+
+| Call | Endpoint in code | Permission it needs |
+|---|---|---|
+| List assets (one page per request) | `GET https://cloudasset.googleapis.com/v1/{organizations\|folders\|projects}/{parent_scope_id}/assets` with `contentType`, `assetTypes`, and `pageSize`/`pageToken` query parameters | `cloudasset.assets.listResource`, `cloudasset.assets.listIamPolicy`, or `cloudasset.assets.listRelationship`, matching the shard's content family |
+| List directly attached tags (only when `direct_tags_enabled` is true) | `GET https://cloudresourcemanager.googleapis.com/v3/tagBindings?parent={full_resource_name}` | `resourcemanager.tagBindings.list` |
+| List effective tags (only when `effective_tags_enabled` is true) | `GET https://cloudresourcemanager.googleapis.com/v3/effectiveTags?parent={full_resource_name}` | `resourcemanager.effectiveTags.list` |
+| Quota project header (only when `quota_project_id` is set) | `x-goog-user-project: {quota_project_id}` on the calls above | `serviceusage.services.use` on the quota project |
+
+Content families beyond the three in the example
+(`ORG_POLICY`, `ACCESS_POLICY`, `OS_INVENTORY`) are accepted by
+the runtime validators; enable one only together with the
+matching read-only `cloudasset.assets.list*` permission for
+that content type. The example config sticks to `RESOURCE`,
+`IAM_POLICY`, and `RELATIONSHIP`.
+
+### The OAuth scope is not the authorization
+
+ADC requests the `https://www.googleapis.com/auth/cloud-platform`
+OAuth token scope, because `assets.list` accepts that scope (it
+is pinned in code as `CloudAssetInventoryOAuthScope`). That
+token scope is broad, so do not rely on it for least privilege:
+**actual authorization is enforced by the scoped, read-only IAM
+roles below**, granted only on the resources being scanned. The
+collector's own code paths are GET-only regardless of the token
+scope.
+
+### Predefined roles to grant
+
+| Role | Grant on | Required when |
+|---|---|---|
+| `roles/cloudasset.viewer` | The target organization, folder, or project named by the scope | Always |
+| `roles/resourcemanager.tagViewer` | The target organization, folder, or project | Only when `direct_tags_enabled` or `effective_tags_enabled` is true |
+| `roles/serviceusage.serviceUsageConsumer` | The `quota_project_id` project (a different resource than the target, so it is a separate binding) | Only when `quota_project_id` is set |
+
+Do not grant `roles/cloud-platform` or any write role: none of
+the calls above need one, and the collector never makes a write
+call to be authorized.
+
+### Minimal custom role instead
+
+If you would rather grant one custom role than the predefined
+viewers, this role carries exactly the permissions in the table
+above and nothing else — no write or data-plane permissions:
+
+```yaml
+name: organizations/{organization}/roles/eshuCollectorReadOnly
+title: Eshu GCP collector (read-only)
+description: Read-only Cloud Asset Inventory and tag reads for the Eshu GCP collector.
+includedPermissions:
+  - cloudasset.assets.listResource
+  - cloudasset.assets.listIamPolicy
+  - cloudasset.assets.listRelationship
+  # Uncomment only for scopes with direct_tags_enabled / effective_tags_enabled:
+  # - resourcemanager.tagBindings.list
+  # - resourcemanager.effectiveTags.list
+  # Uncomment only on the quota project, only when quota_project_id is set:
+  # - serviceusage.services.use
+stage: GA
+```
+
+Bind the Cloud Asset Inventory (and, when enabled, tag)
+permissions on each target organization, folder, or project the
+scopes name. Bind `serviceusage.services.use` separately on the
+quota project when `quota_project_id` is set; one claim carries
+at most one quota project, and scopes naming different
+`credential_ref` values return a terminal result.
 
 Redaction key material comes only from the `ESHU_GCP_REDACTION_KEY`
 environment variable; config names that variable, never its value.
 One claim uses one ADC identity, so scopes naming different
 `credential_ref` values return a terminal result.
+
+## Environment variables
+
+Only these process environment variables are read by the
+collector binary, its `seed` subcommand, or the Google ADC
+library it uses. There are no others to set.
+
+| Variable | Required | Read by | What it does |
+|---|---|---|---|
+| `ESHU_GCP_REDACTION_KEY` | Yes for live claims | The collector (`source.redactionKeyEnv` must name exactly this variable; the value is looked up at claim time) | Holds the redaction key material used to fingerprint sensitive values before facts leave the process. Config names the variable, never its value. The offline fixture path uses a built-in smoke key and does not read this variable. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Only for ADC credentials-file setups | The Google ADC library (`google.DefaultTokenSource`), not collector code directly | Points ADC at a service-account or authorized-user credentials file. ADC setups backed by the metadata server or Workload Identity Federation need no variable. |
+| `COLLECTOR_IMAGE_REF` | Only for the `seed` subcommand when `--image-ref` is omitted | The collector's `seed` command | Supplies the digest-pinned `@sha256:` image reference stamped into the seeded manifest. The `--image-ref` flag wins when both are set. |
 
 ## Claim budget
 

@@ -185,7 +185,7 @@ func TestManifestArtifactPlaceholderPinnedOnFirstPublish(t *testing.T) {
 // TestManifestDeclaresCompatibleCore guards the cutover-blocking regression:
 // the chart's install gate requires spec.compatibleCore, so the manifest
 // must always declare the demonstrated core floor. The range mirrors the
-// sibling aws-cloud satellite; the ops-qa cutover (eshu-hq/eshu#8856) is the
+// sibling aws-cloud satellite; the ops-qa cutover is the
 // demonstration.
 func TestManifestDeclaresCompatibleCore(t *testing.T) {
 	t.Parallel()

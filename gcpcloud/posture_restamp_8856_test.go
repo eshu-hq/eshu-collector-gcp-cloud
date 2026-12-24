@@ -18,7 +18,7 @@ func testRestampContext() GCPEnvelopeContext {
 	}
 }
 
-// TestMirrorEnvelopesRestampToGCP pins the #8856 cutover shape: the three
+// TestMirrorEnvelopesRestampToGCP pins the cutover shape: the three
 // secrets/IAM mirror envelopes this collector emits must stamp
 // collector_kind "gcp" while keeping SourceSystem "secrets_iam_posture".
 // Removing the re-stamp must fail this test.

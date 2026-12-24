@@ -13,8 +13,8 @@ import (
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
-// TestDrainLiveSnapshotsEchoesBoundClaimGeneration is the eshu-hq/eshu#8856
-// live-path regression: the host validates the returned generation against
+// TestDrainLiveSnapshotsEchoesBoundClaimGeneration is the live-path
+// regression: the host validates the returned generation against
 // the claim it issued, so a bound drain merged into one SDK result must echo
 // the claim generation, not the static scope generation. Without the
 // BindClaim step the live entry drains unbound and every run fails

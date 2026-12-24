@@ -67,7 +67,7 @@ type EnvelopeContext struct {
 }
 
 // restampMirrorEnvelope binds one secrets/IAM mirror envelope to the gcp
-// producer (eshu-hq/eshu#8856, arbiter verdict: re-stamp wins). The posture
+// producer (re-stamp wins). The posture
 // builders stamp collector_kind "secrets_iam_posture" for the posture
 // collector's own facts; envelopes this collector emits must carry "gcp" so
 // the cutover grant, the claim host-stamping, and the in-tree path agree on

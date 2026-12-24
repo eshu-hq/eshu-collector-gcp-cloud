@@ -16,12 +16,12 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 )
 
-// This file is new in the extraction: it is the #4047 cutover gate's
-// extracted-path half for eshu-hq/eshu#8856. It proves the extracted producer
-// reproduces the in-tree emission exactly — the same scopes, kinds, stable
-// keys, and boundary attributes — against the same fixture-pack oracle the
-// in-tree parity pin was cut from
-// (testdata/8856-parity-gcp-cloud.json, copied verbatim from core).
+// This file is new in the extraction: it is the cutover gate's
+// extracted-path half. It proves the extracted producer reproduces the
+// in-tree emission exactly — the same scopes, kinds, stable keys, and
+// boundary attributes — against the same fixture-pack oracle the in-tree
+// parity pin was cut from (testdata/8856-parity-gcp-cloud.json, copied
+// verbatim from core).
 
 type proof8856ScopeSnapshot struct {
 	ScopeID      string            `json:"scope_id"`
@@ -40,8 +40,8 @@ func proofAttrKey(envelope gcpcloud.Envelope) string {
 		envelope.SourceConfidence + "\x00" + strconv.FormatInt(envelope.FencingToken, 10)
 }
 
-// proofWantCollectorKind pins the re-stamped emission of this source
-// (eshu-hq/eshu#8856): every fact this collector emits carries "gcp",
+// proofWantCollectorKind pins the re-stamped emission of this source:
+// every fact this collector emits carries "gcp",
 // including the secrets/IAM mirror facts (gcp_iam_principal,
 // gcp_iam_trust_policy, gcp_iam_permission_policy), whose SourceSystem stays
 // "secrets_iam_posture".

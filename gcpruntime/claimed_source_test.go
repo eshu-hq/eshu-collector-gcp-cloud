@@ -96,8 +96,8 @@ func TestSourceNextClaimedRejectsBadFencingToken(t *testing.T) {
 	}
 }
 
-// TestSourceBindClaimStampsDrainGeneration is the eshu-hq/eshu#8856
-// production regression: the live entry drains static scopes without claim
+// TestSourceBindClaimStampsDrainGeneration is the production
+// regression: the live entry drains static scopes without claim
 // identity, so the drained generation echoes a derived digest instead of the
 // host claim generation and the SDK host validator fails every run
 // terminally with invalid_result. Binding the host claim before the drain
