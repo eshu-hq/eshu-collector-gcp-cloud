@@ -6,11 +6,12 @@ package main
 import (
 	"bytes"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	sdkseed "github.com/eshu-hq/eshu-sdk/collector/seed"
 
 	collector "github.com/eshu-hq/eshu-collector-gcp-cloud"
 )
@@ -117,34 +118,68 @@ func TestRunSeedRejectsBadInvocation(t *testing.T) {
 	}
 }
 
-// TestSelectImageRefPrefersFlag proves the flag wins, a lone newline counts
-// as unset, and a nil environment lookup yields no reference.
+// TestSelectImageRefPrefersFlag proves, through the shared SDK selector the
+// seed command uses, that the flag wins, a lone newline counts as unset, and
+// an unset environment yields no reference.
 func TestSelectImageRefPrefersFlag(t *testing.T) {
 	t.Parallel()
 
 	const ref = "ghcr.io/eshu-hq/eshu-collector-gcp-cloud@sha256:871f126d60c9e63679705d62c01ca078206fd0a2a35650d01756c01eed19c2d0"
-	if got := selectImageRef(ref, nil); got != ref {
-		t.Fatalf("selectImageRef(flag) = %q, want the flag", got)
+	if got := sdkseed.SelectImageRef(ref, ""); got != ref {
+		t.Fatalf("SelectImageRef(flag) = %q, want the flag", got)
 	}
-	env := func(string) string { return ref + "\n" }
-	if got := selectImageRef("\n", env); got != ref {
-		t.Fatalf("selectImageRef(lone newline) = %q, want the trimmed env ref", got)
+	if got := sdkseed.SelectImageRef("\n", ref+"\n"); got != ref {
+		t.Fatalf("SelectImageRef(lone newline) = %q, want the trimmed env ref", got)
 	}
-	if got := selectImageRef("", nil); got != "" {
-		t.Fatalf("selectImageRef(unset, nil env) = %q, want empty", got)
+	if got := sdkseed.SelectImageRef("", ""); got != "" {
+		t.Fatalf("SelectImageRef(unset) = %q, want empty", got)
 	}
 }
 
-// TestWriteAtomicFailsClosed proves a writer failure surfaces the error and
-// leaves no partial file behind.
-func TestWriteAtomicFailsClosed(t *testing.T) {
+// failingWriter fails every write, standing in for a closed stdout.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stdout closed") }
+
+// TestRunSeedSentinels pins the SDK error sentinels runSeed surfaces so a
+// wrapper can map them to exit codes with errors.Is, without echoing the ref.
+func TestRunSeedSentinels(t *testing.T) {
 	t.Parallel()
 
-	target := filepath.Join(t.TempDir(), "manifest.yaml")
-	if err := writeAtomic(target, 0o644, func(io.Writer) error { return errors.New("8856 seed boom") }); err == nil {
-		t.Fatal("writeAtomic(writer error) error = nil, want failure")
+	cases := []struct {
+		name string
+		args []string
+		want error
+	}{
+		{"missing dest", []string{}, sdkseed.ErrUsage},
+		{"unknown flag", []string{"--nope"}, sdkseed.ErrUsage},
+		{"unexpected argument", []string{"--dest", t.TempDir(), "extra"}, sdkseed.ErrUsage},
+		{"bad image ref", []string{"--dest", t.TempDir(), "--image-ref", "not-a-digest"}, sdkseed.ErrInvalidImageRef},
 	}
-	if _, statErr := os.Stat(target); !os.IsNotExist(statErr) {
-		t.Fatal("writeAtomic left a partial file after a writer failure")
+	for _, tc := range cases {
+		err := runSeed(tc.args, &bytes.Buffer{}, func(string) string { return "" })
+		if !errors.Is(err, tc.want) {
+			t.Errorf("%s: error = %v, want %v", tc.name, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "not-a-digest") {
+			t.Errorf("%s: error echoes the image reference: %v", tc.name, err)
+		}
+	}
+	if _, err := sdkseed.StampImageRef([]byte("spec:\n  artifacts: []\n"), "x@sha256:"+strings.Repeat("a", 64)); !errors.Is(err, sdkseed.ErrManifestImage) {
+		t.Fatalf("StampImageRef without an artifact image error = %v, want ErrManifestImage", err)
+	}
+}
+
+// TestRunSeedReportsStdoutWriteFailure proves a failing stdout surfaces as an
+// error after the install, not as a silent success.
+func TestRunSeedReportsStdoutWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	dest := t.TempDir()
+	if err := runSeed([]string{"--dest", dest}, failingWriter{}, func(string) string { return "" }); err == nil {
+		t.Fatal("runSeed with a failing stdout succeeded")
+	}
+	if _, statErr := os.Stat(filepath.Join(dest, "manifest.yaml")); statErr != nil {
+		t.Fatalf("install did not complete before the report write: %v", statErr)
 	}
 }
