@@ -20,16 +20,14 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/redact"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/health"
+	"github.com/eshu-hq/eshu-sdk/collector/stdio"
 )
 
-// Shared operator types live in the root package (health.go) so the binary
-// and any future caller observe one shape; the aliases keep the command
-// call sites unqualified.
-type (
-	ResourceUse = collector.ResourceUse
-	Health      = collector.Health
-	Monitor     = collector.Monitor
-)
+// ResourceUse is the root package's bound type; the alias keeps the command
+// call sites unqualified. The health monitor itself is the shared SDK one,
+// typed on it.
+type ResourceUse = collector.ResourceUse
 
 const (
 	// maxInputBytes caps one CAI page document. Reads past the cap fail
@@ -99,7 +97,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	// freshness, failure, and retry state. Collection runs under a
 	// wall-time bound in both modes: breaching it fails the run instead of
 	// emitting late evidence.
-	monitor := collector.NewMonitor()
+	monitor := health.NewMonitor(collector.DefaultResourceUse())
 	var result sdk.Result
 	var outcomeDigest string
 	var err error
@@ -119,9 +117,9 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	}
 	monitor.SetResource(limits)
 	if err != nil {
-		monitor.ObserveFailure(firstLine(err.Error()))
-		health, resource := monitor.Snapshot()
-		logHealth(stderr, health, resource)
+		monitor.ObserveFailure(stdio.FirstLine(err.Error()))
+		snapshot, resource := monitor.Snapshot()
+		logHealth(stderr, snapshot, resource)
 		return err
 	}
 	// Only Complete/Partial with a recorded digest move LastSuccessAt.
@@ -129,39 +127,21 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	// class), and Unchanged outcomes leave the last good digest alone.
 	digest := healthDigest(outcomeDigest, result)
 	if result.State == sdk.ResultTerminal {
-		monitor.ObserveFailure(terminalCause(result))
+		monitor.ObserveFailure(stdio.TerminalCause(result))
 	} else if digest != "" {
 		monitor.ObserveSuccess(digest, time.Now().UTC())
 	}
-	health, resource := monitor.Snapshot()
-	logHealth(stderr, health, resource)
+	snapshot, resource := monitor.Snapshot()
+	logHealth(stderr, snapshot, resource)
 	encoder := json.NewEncoder(stdout)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(result)
 }
 
-// terminalCause propagates the terminal failure class for operator
-// visibility instead of a static string.
-func terminalCause(result sdk.Result) string {
-	for _, status := range result.Statuses {
-		if strings.TrimSpace(status.FailureClass) != "" {
-			return firstLine(status.FailureClass)
-		}
-	}
-	return "claim-terminal"
-}
-
-func firstLine(message string) string {
-	if i := strings.IndexByte(message, '\n'); i >= 0 {
-		return message[:i]
-	}
-	return message
-}
-
-func logHealth(stderr io.Writer, health Health, resource ResourceUse) {
+func logHealth(stderr io.Writer, snapshot health.Health, resource ResourceUse) {
 	// Error and digest strings here never carry credentials: collection
 	// errors never echo URIs or payloads, and digests are opaque hashes.
-	line, err := json.Marshal(map[string]any{"health": health, "resource": resource})
+	line, err := json.Marshal(map[string]any{"health": snapshot, "resource": resource})
 	if err != nil {
 		return
 	}
@@ -393,22 +373,13 @@ type stdioPlan struct {
 func parseSDKStdio(stdin io.Reader) (stdioPlan, error) {
 	plan := stdioPlan{limits: collector.DefaultResourceUse()}
 	var request sdkRequest
-	decoder := json.NewDecoder(stdin)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		return stdioPlan{}, fmt.Errorf("decode SDK request: %w", err)
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		if err == nil {
-			return stdioPlan{}, fmt.Errorf("decode SDK request: trailing JSON value")
-		}
-		return stdioPlan{}, fmt.Errorf("decode SDK request trailer: %w", err)
+	if err := stdio.DecodeRequest(stdin, &request); err != nil {
+		return stdioPlan{}, err
 	}
 	// This satellite speaks v1alpha1 only (manifest runtime.sdkProtocol):
 	// anything else is a version skew and fails closed at the boundary.
-	if strings.TrimSpace(request.ProtocolVersion) != sdk.ProtocolVersionV1Alpha1 {
-		return stdioPlan{}, fmt.Errorf("protocol_version %q is unsupported", request.ProtocolVersion)
+	if err := stdio.RequireProtocol(request.ProtocolVersion, sdk.ProtocolVersionV1Alpha1); err != nil {
+		return stdioPlan{}, err
 	}
 	// source.input selects the offline file mode; its absence selects the
 	// config-driven live mode. A present-but-empty input behaves as absent
