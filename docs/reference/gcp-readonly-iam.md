@@ -8,9 +8,9 @@ Every live API call in `gcpruntime/` targets one of the three REST endpoints bel
 
 | GCP API endpoint (method) | When called | Required IAM permission(s) | Predefined read-only IAM role | Where to bind |
 |---|---|---|---|---|
-| `GET cloudasset.googleapis.com/v1/{parent}/assets` | Always in live mode | `cloudasset.assets.listResource` (`RESOURCE`, `RELATIONSHIP`), `cloudasset.assets.listIamPolicy` (`IAM_POLICY`), `cloudasset.assets.listOrgPolicy` (`ORG_POLICY`), `cloudasset.assets.listAccessPolicy` (`ACCESS_POLICY`), `cloudasset.assets.listOSInventory` (`OS_INVENTORY`) | `roles/cloudasset.viewer` | Claimed organization, folder, or project |
-| `GET cloudresourcemanager.googleapis.com/v3/tagBindings` | Only when `scopes[].direct_tags_enabled` is `true` | `resourcemanager.tagBindings.list` | `roles/resourcemanager.tagViewer` | Claimed organization, folder, or project |
-| `GET cloudresourcemanager.googleapis.com/v3/effectiveTags` | Only when `scopes[].effective_tags_enabled` is `true` | `resourcemanager.effectiveTags.list` | `roles/resourcemanager.tagViewer` | Claimed organization, folder, or project |
+| `GET cloudasset.googleapis.com/v1/{parent}/assets` | Always in live mode | One or more of `cloudasset.assets.listResource`, `cloudasset.assets.listIamPolicy`, `cloudasset.assets.listOrgPolicy`, `cloudasset.assets.listAccessPolicy`, `cloudasset.assets.listOSInventories` depending on the requested `contentType` | `roles/cloudasset.viewer` | Claimed organization, folder, or project |
+| `GET cloudresourcemanager.googleapis.com/v3/tagBindings` | Only when `scopes[].direct_tags_enabled` is `true` | `resourcemanager.hierarchyNodes.listTagBindings` plus per-service `<service>.<resource>.listTagBindings` permissions for full resource `parent` names | `roles/resourcemanager.tagViewer` | Claimed organization, folder, or project |
+| `GET cloudresourcemanager.googleapis.com/v3/effectiveTags` | Only when `scopes[].effective_tags_enabled` is `true` | `resourcemanager.hierarchyNodes.listEffectiveTags` plus per-service `<service>.<resource>.listEffectiveTags` permissions for full resource `parent` names | `roles/resourcemanager.tagViewer` | Claimed organization, folder, or project |
 | `x-goog-user-project` header on CAI and tag requests | Only when `scopes[].quota_project_id` is non-empty (typically local user ADC) | `serviceusage.services.use` | `roles/serviceusage.serviceUsageConsumer` | Configured `quota_project_id` |
 
 ### Why per-service viewer roles are not required
@@ -46,12 +46,10 @@ gcloud projects add-iam-policy-binding PROJECT_ID \
 
 ### Optional minimal custom role
 
-If you want to restrict IAM further to the exact `assets.list` content families configured in `scopes[].content_families`, create a custom role containing only the permissions you use:
+Binding the predefined `roles/cloudasset.viewer` role covers all supported `assets.list` `contentType` values without manual permission tracking. If you still want a narrower custom role for Cloud Asset Inventory:
 
-- Always include `cloudasset.assets.listResource` (covers `RESOURCE` and `RELATIONSHIP`).
-- Add `cloudasset.assets.listIamPolicy` only if `IAM_POLICY` is enabled.
-- Add `cloudasset.assets.listOrgPolicy`, `cloudasset.assets.listAccessPolicy`, or `cloudasset.assets.listOSInventory` only if those families are configured.
-- Add `resourcemanager.tagBindings.list` only if `direct_tags_enabled` is `true`, and `resourcemanager.effectiveTags.list` only if `effective_tags_enabled` is `true`.
+- `assets.list` checks one or more of `cloudasset.assets.listResource`, `cloudasset.assets.listIamPolicy`, `cloudasset.assets.listOrgPolicy`, `cloudasset.assets.listAccessPolicy`, and `cloudasset.assets.listOSInventories` depending on the requested `contentType` values configured in `scopes[].content_families`; include the subset matching your enabled families.
+- When `scopes[].direct_tags_enabled` or `scopes[].effective_tags_enabled` is `true`, bind the predefined `roles/resourcemanager.tagViewer` role rather than maintaining a partial custom-role permission list. Tag lookups pass full resource names (such as a Compute Engine instance) as `parent`, which require `resourcemanager.hierarchyNodes.listTagBindings`/`resourcemanager.hierarchyNodes.listEffectiveTags` plus per-service `<service>.<resource>.listTagBindings`/`listEffectiveTags` permissions bundled by `roles/resourcemanager.tagViewer`.
 
 ## OAuth2 token scope vs. IAM authorization
 
