@@ -24,4 +24,4 @@ nine are at `1.0.0`.
 | `gcp_iam_permission_policy` | What one IAM identity is allowed to do |
 | `gcp_collection_warning` | Part of the scope could not be read fully |
 
-New to the words *fact* and *claim*? [Concepts](../concepts/README.md) defines them in plain language.
+For the read-only Google Cloud roles required to collect these facts (including optional Resource Manager tags and partial-permission warnings), see [GCP read-only IAM](gcp-readonly-iam.md). New to the words *fact* and *claim*? [Concepts](../concepts/README.md) defines them in plain language.

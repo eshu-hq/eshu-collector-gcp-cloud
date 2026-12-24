@@ -1,15 +1,6 @@
 # eshu-collector-gcp-cloud
 
-**Status: pre-release.** Eshu core still owns this data in
-production. This repo has no authority to publish facts on its own
-yet.
-
-In a nutshell: this collector reads Google Cloud asset data and
-hands Eshu evidence about what exists in a scope, how those
-resources relate, and who can access them. Eshu can then answer
-which Google Cloud resources it has seen and how they connect.
-The collector only collects and returns evidence; it doesn't
-store anything itself.
+This collector reads Google Cloud asset metadata from Cloud Asset Inventory (CAI) — or a local fixture file — and returns typed evidence facts to the Eshu host process: what resources exist in a bounded scope, how they relate, their tags, DNS records, image references, and IAM policies and identities. It only collects and returns evidence; it never writes to Eshu storage or Google Cloud.
 
 ```mermaid
 flowchart LR
@@ -18,57 +9,69 @@ flowchart LR
     H --> E[Eshu core]
 ```
 
-In text: Google Cloud (or a fixture file) -> this collector ->
-Eshu host process -> Eshu core.
+Text version: Google Cloud (or a fixture file) -> this collector -> Eshu host process -> Eshu core.
+
+## Quickstart
+
+Run one claim against the checked-in fixture (no Google Cloud account or credentials required):
+
+```bash
+go run ./cmd/collector --input testdata/complete.json
+```
+
+This exits `0`, logs one `collector health:` JSON line to stderr, and writes a `complete` `collector-sdk/v1alpha1` result to stdout containing 4 facts (`2` `gcp_cloud_resource` and `2` `gcp_tag_observation`, with HMAC-redacted tag values and startup-script secrets stripped).
+
+To test the host stdio contract locally with the same fixture, see [Getting started](docs/getting-started/README.md). For live Google Cloud activations, start from [config.example.json](config.example.json) and bind the least-privilege read-only IAM roles documented in [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) (`roles/cloudasset.viewer`, plus opt-in `roles/resourcemanager.tagViewer` when Resource Manager tags are enabled).
 
 ## When to use it
 
-Use it when Eshu needs evidence about Google Cloud resources under
-one organization, folder, or project, including their
-relationships, tags, DNS records, image references, and IAM
-policies and identities.
+Use it when Eshu needs evidence about Google Cloud resources under one organization, folder, or project, including their relationships, tags, DNS records, image references, and IAM policies and identities.
 
 ## When not to use it
 
-- Don't use it as a live Google Cloud browser or reporting tool.
-  It returns facts to the Eshu host; it has no user interface.
-- Don't mix credentials in one activation.
-  Scopes that name different `credential_ref` values fail closed.
-- Don't use it for other clouds or for Google Cloud data-plane
-  contents (object data, secrets, or record payloads).
+- Don't use it as a live Google Cloud browser or reporting tool. It returns facts to the Eshu host; it has no user interface.
+- Don't mix credentials in one activation. Scopes that name different `credential_ref` values fail closed.
+- Don't use it for other clouds or for Google Cloud data-plane contents (object data, secret payloads, or table rows).
 
 ## How Eshu runs it
 
-The host runs one claim per process invocation.
-It starts `./collector --sdk-stdio`, writes one
-`collector-sdk/v1alpha1` request to stdin, and reads one result
-from stdout. The host owns admission and storage; this binary
-never commits facts itself.
+The host runs one claim per process invocation. It starts `./collector --sdk-stdio`, writes one `collector-sdk/v1alpha1` JSON request (carrying the activation `config` object from [config.example.json](config.example.json)) to stdin, and reads one result from stdout. The host owns admission and storage; this binary never commits facts itself.
+
+## Environment variables
+
+| Variable | Required | Used by | Purpose |
+|---|---|---|---|
+| `ESHU_GCP_REDACTION_KEY` | Yes (live mode) | `cmd/collector --sdk-stdio` | Non-blank HMAC-SHA256 key material for fingerprinting tag and label values; referenced by name via `source.redactionKeyEnv` |
+| `COLLECTOR_IMAGE_REF` | No | `collector seed` | Digest-pinned image reference (`name@sha256:<64 hex>`) stamped into `manifest.yaml` when `--image-ref` is omitted |
+| `GOOGLE_APPLICATION_CREDENTIALS` | No (live mode) | Google ADC (`gcpruntime`) | Path to a Workload Identity Federation config or service-account credential file when not using GKE/GCE metadata |
+| `GCE_METADATA_HOST` | No (live mode) | Google ADC (`gcpruntime`) | Overrides the Compute Engine / GKE metadata server host used by Application Default Credentials |
+
+Parent scopes (`scopes[].parent_scope_kind`, `scopes[].parent_scope_id`) and quota projects (`scopes[].quota_project_id`) come explicitly from the activation config, not `CLOUDSDK_*` variables. Offline fixture runs (`--input` or `source.input`) require none of these variables.
 
 ## Documentation
 
-Start at the [docs index](docs/README.md). Shortcuts people use most:
+Start at the [docs index](docs/README.md). Most-used pages:
 
 | Page | What you'll find there |
 |---|---|
-| [Getting started](docs/getting-started/README.md) | Run it once, see facts come back |
-| [Configuration](docs/reference/configuration.md) | Every config field, credentials, and the claim budget |
-| [Facts](docs/reference/facts.md) | The fact kinds it emits, mirroring the manifest |
-| [Diagrams](docs/diagrams/README.md) | Every diagram, with captions and text versions |
+| [Getting started](docs/getting-started/README.md) | Run it locally via CLI and `--sdk-stdio` |
+| [Configuration](docs/reference/configuration.md) | Every config field, CLI flag, credentials, and claim budget (with [config.example.json](config.example.json)) |
+| [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) | Exact API endpoints queried, least-privilege IAM roles, and OAuth2 scope vs. IAM boundaries |
+| [Facts](docs/reference/facts.md) | The 10 fact kinds emitted, mirroring [manifest.yaml](manifest.yaml) |
+| [Operate](docs/guides/operate.md) | Running under the Eshu host, health signals, and dependencies |
+| [Diagrams](docs/diagrams/README.md) | Architecture and failure-flow diagrams with plain-text versions |
 
-## Related repos
+## Related repos and platform guides
 
-- [eshu](https://github.com/eshu-hq/eshu), Eshu core
-- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk), collector and fact-schema contracts
-- [eshu-deploy](https://github.com/eshu-hq/eshu-deploy), deployment charts and activations
-- [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and the 31-repo [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md).
+- [eshu](https://github.com/eshu-hq/eshu) — Eshu core, [Collector Authoring Guide](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/collector-authoring.md), [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md)
+- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — collector and fact-schema contracts, [Wire Up a Collector](https://github.com/eshu-hq/eshu-sdk/blob/main/docs/guides/wire-up-a-collector.md)
+- [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) — deployment charts and activations
 
 ## Development
 
-Run `make ci` to check a change the way CI does.
+Run `make ci` to run lint, tests, and the race detector the same way CI does.
 
-## Contributing, security, and license
+## Contributing and license
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change.
-There's no `SECURITY.md` in this repo.
 Licensed under MIT; see [LICENSE](LICENSE).

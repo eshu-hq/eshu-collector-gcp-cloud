@@ -1,9 +1,6 @@
 # Configuration
 
-There's no `config.example.*` file in this repo. The host request
-`config` object is the configuration. A request with `source.input`
-takes the fixture-file path; a request without it must carry the
-live fields below.
+The host request `config` JSON object configures each claim (see [config.example.json](../../config.example.json) for a complete live activation example). A request with `source.input` takes the offline fixture-file path; a request without `source.input` runs live Google Cloud collection and must carry the live fields below.
 
 | Name | Required | Default | What it does |
 |---|---|---|---|
@@ -11,31 +8,26 @@ live fields below.
 | `scopes` | Yes for live, at least one | None | Bounded Google Cloud scopes this instance may scan |
 | `scopes[].parent_scope_kind` | Yes | None | `organization`, `folder`, or `project` |
 | `scopes[].parent_scope_id` | Yes | None | Organization number, folder number, or project ID |
-| `scopes[].credential_ref` | Yes | None | Name of the read-only credential; never a secret value |
+| `scopes[].credential_ref` | Yes | None | Logical name of the read-only credential; never a secret value |
 | `scopes[].asset_type_family` | No | `mixed` | Asset family shard for the scope |
 | `scopes[].content_family` | No | `resource` | Single CAI content family shard (legacy form) |
-| `scopes[].content_families` | No | `resource` | Multiple CAI content families (`RESOURCE`, `IAM_POLICY`, `RELATIONSHIP`); expands to one shard per family and takes precedence over `content_family` |
-| `scopes[].direct_tags_enabled` | No | `false` | Read directly attached Resource Manager tags |
-| `scopes[].effective_tags_enabled` | No | `false` | Read inherited and effective Resource Manager tags |
-| `scopes[].quota_project_id` | No | Empty | Project sent as `x-goog-user-project` on CAI and tag requests |
+| `scopes[].content_families` | No | `resource` | One or more CAI content families (`RESOURCE`, `IAM_POLICY`, `RELATIONSHIP`, `ORG_POLICY`, `ACCESS_POLICY`, `OS_INVENTORY`); expands to one shard per family and takes precedence over `content_family` |
+| `scopes[].direct_tags_enabled` | No | `false` | Read directly attached Resource Manager tags (`tagBindings.list`) |
+| `scopes[].effective_tags_enabled` | No | `false` | Read inherited and effective Resource Manager tags (`effectiveTags.list`) |
+| `scopes[].quota_project_id` | No | Empty | Project sent as `x-goog-user-project` on CAI and tag requests (needed for user-credential ADC; leave empty for service-account / Workload Identity ADC) |
 | `scopes[].location_bucket` | No | `global` | Location shard |
 | `source.input` | No | Flag default `testdata/complete.json` | Fixture file to read instead of Google Cloud |
 | `source.sourceURI` | No | `https://example.invalid/source/gcp-cloud` | Credential-free source address recorded on facts |
-| `source.redactionKeyEnv` | Yes for live | Must be `ESHU_GCP_REDACTION_KEY` | Name of the env var holding redaction key material |
+| `source.redactionKeyEnv` | Yes for live | Must be `ESHU_GCP_REDACTION_KEY` | Name of the env var holding HMAC-SHA256 redaction key material |
 | `freshness.previousDigest` | No | Empty | Prior digest; an unchanged scan returns a fact-free `unchanged` result |
 | `limits.maxRecordsPerClaim` | No | `5000` | Maximum facts in one claim |
 | `limits.maxPayloadBytes` | No | `65536` | Maximum bytes in one fact payload |
 | `limits.claimTimeoutSeconds` | No | `300` | Maximum wall-clock seconds for one claim |
 | `limits.maxPageBytes` | No | `4128768` (4 MiB minus 64 KiB headroom) | Maximum bytes in the one result document |
 
-Local flags mirror these: `--input`, `--source-uri`,
-`--parent-scope-kind`, `--parent-scope-id`, `--previous-digest`,
-`--max-records`, `--max-payload-bytes`, `--claim-timeout-seconds`,
-and `--max-page-bytes`. Zero selects the default; negative values
-fail.
+Local CLI flags mirror the offline fixture and limit fields: `--input`, `--source-uri`, `--parent-scope-kind`, `--parent-scope-id`, `--previous-digest`, `--max-records`, `--max-payload-bytes`, `--claim-timeout-seconds`, and `--max-page-bytes`. Zero selects the default; negative values fail.
 
-Want to see it run without a Google Cloud account? Point it at the
-checked-in fixture:
+Want to see it run without a Google Cloud account? Point it at the checked-in fixture:
 
 ```bash
 go run ./cmd/collector --input testdata/complete.json
@@ -43,37 +35,25 @@ go run ./cmd/collector --input testdata/complete.json
 
 ## Credentials and least privilege
 
-Config names a credential with `credential_ref`; it never holds a
-secret value. Live reads use Application Default Credentials (ADC,
-Google Cloud's standard credential lookup) and only GET
-`assets.list` calls, plus opt-in read-only tag listing calls when a
-scope enables them in code. The OAuth scope requested in code is
-`https://www.googleapis.com/auth/cloud-platform`, which
-`assets.list` accepts. The collector itself only reads; it never
-calls a write API.
+Config names a credential with `credential_ref`; it never holds a secret value. Live reads use Application Default Credentials (ADC) — prefer GKE Workload Identity or Workload Identity Federation over static key files — and only issue `HTTP GET` requests to Cloud Asset Inventory (`assets.list`) and, when enabled per scope, Resource Manager v3 tag listing (`tagBindings.list` and `effectiveTags.list`).
 
-This repo doesn't name a specific IAM role, so grant the named
-credential only the read access the claimed scope needs and stop
-there.
+Grant the collector identity only the least-privilege read-only IAM roles matching the features you enable:
 
-Redaction key material comes only from the `ESHU_GCP_REDACTION_KEY`
-environment variable; config names that variable, never its value.
-One claim uses one ADC identity, so scopes naming different
-`credential_ref` values return a terminal result.
+- `roles/cloudasset.viewer` on each claimed organization, folder, or project (required for CAI `assets.list`).
+- `roles/resourcemanager.tagViewer` on the claimed scope only when `direct_tags_enabled` or `effective_tags_enabled` is `true`.
+- `roles/serviceusage.serviceUsageConsumer` on `quota_project_id` only when `quota_project_id` is set (typically local user ADC).
+
+See [GCP read-only IAM](gcp-readonly-iam.md) for the exact endpoint-to-permission table, optional custom role permissions, and `gcloud` binding examples.
+
+OAuth2 token scope vs. IAM authorization: `gcpruntime.NewADCLiveClient` requests an ADC token using `catalog.CloudAssetInventoryOAuthScope` (GCP's `cloud-platform` OAuth2 scope, which Cloud Asset Inventory `assets.list` requires on access tokens). OAuth2 scopes never grant permissions on their own — effective access is the intersection of the OAuth2 scope and the IAM roles bound to the principal. Binding only the read-only IAM roles above (combined with `LiveClient`'s GET-only transport) prevents writes and data-plane reads.
+
+Redaction key material comes only from the `ESHU_GCP_REDACTION_KEY` environment variable; config names that variable, never its value. One claim uses one ADC identity, so scopes naming different `credential_ref` values return a terminal result (`multi-credential-activations-unsupported`).
 
 ## Claim budget
 
-One claim is bounded by the limits above (defaults: 5,000 records,
-65,536 payload bytes per fact, 300 seconds, 4,128,768 result
-bytes). One input page document is capped at 32 MiB. A single fact
-payload over the per-fact limit still fails terminal. A claim that
-only goes over the record or page byte budget instead truncates to
-a partial result that carries a `gcp_collection_warning` fact and
-fits the page budget. If a scope keeps blowing the budget, shard
-it by asset family, content family, or location bucket.
+One claim is bounded by the limits above (defaults: 5,000 records, 65,536 payload bytes per fact, 300 seconds, 4,128,768 result bytes). One input page document is capped at 32 MiB. A single fact payload over the per-fact limit still fails terminal. A claim that only goes over the record or page byte budget instead truncates to a partial result that carries a `gcp_collection_warning` fact and fits the page budget. If a scope keeps blowing the budget, shard it by asset family, content family, or location bucket.
 
 ---
 
 Looking for what comes out the other side? See [Facts](facts.md).
-Stuck on a value? [Troubleshoot](../guides/troubleshoot.md) covers
-the failures people hit most.
+Stuck on a value or permission error? [Troubleshoot](../guides/troubleshoot.md) covers the failures people hit most.
