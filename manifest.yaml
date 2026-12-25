@@ -4,7 +4,7 @@ metadata:
   id: collector-gcp-cloud
   name: GCP Cloud collector
   publisher: eshu-hq
-  version: 0.1.4
+  version: 0.2.0
 spec:
   # Floor demonstrated by the ops-qa cutover (eshu-hq/eshu#8856): the same
   # range the sibling aws-cloud satellite declares, and the chart's
