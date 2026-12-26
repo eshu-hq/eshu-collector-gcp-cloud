@@ -49,6 +49,6 @@ package gcpcloud
 // Provenance: this package was copied from
 // go/internal/collector/gcpcloud (including catalog/ and extractor/) at core
 // commit 57d11add46 with import rewrites only. It builds on the published
-// SDK contracts collector/factschema v0.1.0-rc.2 with no replace directives
-// and no core imports; behavior parity is pinned by the proof test in
-// ../gcpruntime.
+// SDK contracts collector v0.3.0 and factschema v0.2.0 with no replace
+// directives and no core imports; behavior parity is pinned by the proof test
+// in ../gcpruntime.
