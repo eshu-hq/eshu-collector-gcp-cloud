@@ -2,6 +2,8 @@
 
 This collector reads Google Cloud asset metadata from Cloud Asset Inventory (CAI) — or a local fixture file — and returns typed evidence facts to the Eshu host process: what resources exist in a bounded scope, how they relate, their tags, DNS records, image references, and IAM policies and identities. It only collects and returns evidence; it never writes to Eshu storage or Google Cloud.
 
+In Eshu's context graph, these facts supply the Google Cloud inventory, IAM, and image-reference evidence that downstream reducers join with source repositories, container registries, and vulnerability advisories across the software supply chain (see [Supply-Chain Traceability](https://github.com/eshu-hq/eshu/blob/main/docs/public/supply-chain-traceability.md) and [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md) for current GCP posture promotion status).
+
 ```mermaid
 flowchart LR
     G[Google Cloud CAI, or a fixture file] --> C[This collector]
@@ -37,6 +39,20 @@ Use it when Eshu needs evidence about Google Cloud resources under one organizat
 
 The host runs one claim per process invocation. It starts `./collector --sdk-stdio`, writes one `collector-sdk/v1alpha1` JSON request (carrying the activation `config` object from [config.example.json](config.example.json)) to stdin, and reads one result from stdout. The host owns admission and storage; this binary never commits facts itself.
 
+## Required permissions and least-privilege IAM roles
+
+In live mode, `gcpruntime.LiveClient` sends only `HTTP GET` requests to metadata endpoints; it never calls Google Cloud write APIs or reads data-plane contents (Cloud Storage objects, Secret Manager payloads, or BigQuery table rows). Bind only the predefined read-only IAM roles matching the features enabled in your activation config:
+
+| Role | Scope | When required | API endpoint / header |
+|---|---|---|---|
+| `roles/cloudasset.viewer` | Claimed organization, folder, or project | Always in live mode | `GET cloudasset.googleapis.com/v1/{parent}/assets` |
+| `roles/resourcemanager.tagViewer` | Claimed organization, folder, or project | Only when `scopes[].direct_tags_enabled` or `scopes[].effective_tags_enabled` is `true` | `GET cloudresourcemanager.googleapis.com/v3/tagBindings`, `GET cloudresourcemanager.googleapis.com/v3/effectiveTags` |
+| `roles/serviceusage.serviceUsageConsumer` | Configured `scopes[].quota_project_id` | Only when `scopes[].quota_project_id` is non-empty (typically local user ADC) | `x-goog-user-project` header |
+
+Enable `cloudasset.googleapis.com` (and `cloudresourcemanager.googleapis.com` when tags are enabled) in the service account's project or `quota_project_id`. Do not bind primitive roles (`roles/viewer`, `roles/editor`, `roles/owner`) or data-plane roles (`roles/storage.objectViewer`, `roles/secretmanager.secretAccessor`, `roles/bigquery.dataViewer`). `gcpruntime.NewADCLiveClient` requests GCP's `cloud-platform` OAuth2 scope (`catalog.CloudAssetInventoryOAuthScope`) as required by Cloud Asset Inventory `assets.list`; effective access is always the intersection of the OAuth2 scope and the bound IAM roles.
+
+For exact per-endpoint IAM permissions, optional custom-role guidance, and `gcloud` binding examples, see [GCP read-only IAM](docs/reference/gcp-readonly-iam.md).
+
 ## Environment variables
 
 | Variable | Required | Used by | Purpose |
@@ -50,7 +66,7 @@ Parent scopes (`scopes[].parent_scope_kind`, `scopes[].parent_scope_id`) and quo
 
 ## Documentation
 
-Start at the [docs index](docs/README.md). Most-used pages:
+Start at the [docs index](docs/README.md) for this collector, or go to the central [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md) for platform architecture, deployment, and cross-collector guides. Most-used pages in this repository:
 
 | Page | What you'll find there |
 |---|---|
@@ -63,7 +79,7 @@ Start at the [docs index](docs/README.md). Most-used pages:
 
 ## Related repos and platform guides
 
-- [eshu](https://github.com/eshu-hq/eshu) — Eshu core, [Collector Authoring Guide](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/collector-authoring.md), [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), and [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md)
+- [eshu](https://github.com/eshu-hq/eshu) — Eshu core, [Eshu Documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md), [Start Here](https://github.com/eshu-hq/eshu/blob/main/docs/public/start-here.md), [Supply-Chain Traceability](https://github.com/eshu-hq/eshu/blob/main/docs/public/supply-chain-traceability.md), [Collector Authoring Guide](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/collector-authoring.md), [Collector and Reducer Readiness](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/collector-reducer-readiness.md), and [Repository Map](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md)
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — collector and fact-schema contracts, [Wire Up a Collector](https://github.com/eshu-hq/eshu-sdk/blob/main/docs/guides/wire-up-a-collector.md)
 - [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) — deployment charts and activations
 
