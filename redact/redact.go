@@ -46,7 +46,7 @@ func Bytes(raw []byte, reason string, source string, key Key) Value {
 
 // Scalar redacts a sensitive scalar into a deterministic non-secret marker.
 //
-// Supported scalar inputs are nil strings, bytes, booleans, integers, unsigned
+// Supported scalar inputs are nil, strings, bytes, booleans, integers, unsigned
 // integers, floats, values implementing encoding.TextMarshaler, and JSON
 // numbers. Unsupported values still produce a marker from their type class
 // and context without serializing the value, so accidental structs, slices,
