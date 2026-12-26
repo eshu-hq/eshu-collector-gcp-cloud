@@ -168,8 +168,12 @@ func TestLiveClientKnobDefaults(t *testing.T) {
 	if got := zero.maxResponseBytes(); got != catalog.DefaultLiveResponseBytes {
 		t.Errorf("maxResponseBytes() = %d, want default %d", got, catalog.DefaultLiveResponseBytes)
 	}
-	if zero.httpClient() != http.DefaultClient {
-		t.Error("httpClient() without override does not return the default client")
+	if got := zero.httpClient(); got == nil {
+		t.Error("httpClient() without override = nil, want a timeout-bounded default client")
+	} else if got == http.DefaultClient {
+		t.Error("httpClient() without override returns the untimed http.DefaultClient, want a timeout-bounded default")
+	} else if got.Timeout != catalog.DefaultLiveRequestTimeout {
+		t.Errorf("httpClient().Timeout = %v, want default %v", got.Timeout, catalog.DefaultLiveRequestTimeout)
 	}
 
 	custom := LiveClient{

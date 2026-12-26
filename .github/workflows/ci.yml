@@ -145,9 +145,10 @@ jobs:
       # tracking issue; PR lanes stay advisory.
       gosec-fail-on-findings: ${{ github.event_name == 'schedule' }}
       run-actionlint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.workflow == 'true' }}
-      # Tool pins match the pre-swap in-repo lane pins; the rest ride the
-      # reusable v2 defaults (golangci-lint v2.12.2, govulncheck v1.9.0,
-      # actionlint 1.7.12 sha256-checked).
+      # Tool pins: override golangci-lint and gosec explicitly; the rest ride
+      # the reusable v2 defaults (govulncheck v1.9.0, actionlint 1.7.12
+      # sha256-checked).
+      golangci-lint-version: v2.13.0
       gosec-version: v2.30.0
 
   ci-complete:
