@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
+	"github.com/eshu-hq/eshu-sdk/collector/transport"
 )
 
 // The live-client API endpoint and bounds live in the catalog leaf (#6696,
@@ -47,7 +48,9 @@ type LiveClient struct {
 	// TokenSource supplies OAuth tokens for assets.list. It must be set
 	// explicitly.
 	TokenSource oauth2.TokenSource
-	// HTTPClient performs REST calls. Nil uses http.DefaultClient.
+	// HTTPClient performs REST calls. Nil uses a timeout-bounded default
+	// client (collector/transport.DefaultHTTPClient at the request timeout),
+	// never the untimed http.DefaultClient.
 	HTTPClient *http.Client
 	// Endpoint overrides the Cloud Asset Inventory endpoint for tests or
 	// controlled deployments. Empty uses CloudAssetInventoryEndpoint.
@@ -380,7 +383,7 @@ func (c LiveClient) httpClient() *http.Client {
 	if c.HTTPClient != nil {
 		return c.HTTPClient
 	}
-	return http.DefaultClient
+	return transport.DefaultHTTPClient(c.requestTimeout())
 }
 
 func (c LiveClient) pageSize() int {
