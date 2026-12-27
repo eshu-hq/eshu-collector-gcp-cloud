@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
+	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/redact"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/health"
@@ -101,8 +102,8 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	var result sdk.Result
 	var outcomeDigest string
 	var err error
+	var plan stdioPlan
 	if *sdkStdio {
-		var plan stdioPlan
 		plan, err = parseSDKStdio(stdin)
 		if err == nil {
 			limits = plan.limits
@@ -122,6 +123,14 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 		logHealth(stderr, snapshot, resource)
 		return err
 	}
+	// The host cursor decision runs before the health observation: a clean
+	// claim the cursor confirms reports unchanged and moves nothing, and
+	// every cursor_decision line lands before the health line.
+	var cursorUpdate *scopecursor.Update
+	if *sdkStdio {
+		fingerprint := cursorConfigFingerprint(plan, *parentScopeKind, *parentScopeID)
+		result, cursorUpdate = applyHostCursor(result, outcomeDigest, plan.cursor, fingerprint, time.Now().UTC(), stderr)
+	}
 	// Only Complete/Partial with a recorded digest move LastSuccessAt.
 	// Terminal outcomes observe as failures (propagating the failure
 	// class), and Unchanged outcomes leave the last good digest alone.
@@ -133,9 +142,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	}
 	snapshot, resource := monitor.Snapshot()
 	logHealth(stderr, snapshot, resource)
-	encoder := json.NewEncoder(stdout)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(result)
+	return scopecursor.Encode(stdout, result, cursorUpdate)
 }
 
 func logHealth(stderr io.Writer, snapshot health.Health, resource ResourceUse) {
@@ -247,10 +254,10 @@ func collectSnapshotResult(claim sdk.Claim, snapshot gcpruntime.CollectedSnapsho
 		}
 	}
 	outcomeDigest := digestEvidence(snapshot.Envelopes)
-	if !snapshot.Partial {
-		if unchanged, done := unchangedOutcome(claim, previousDigest, outcomeDigest); done {
-			return unchanged, "", nil
-		}
+	if degradedResult(result) || outcomeDigest == "" {
+		result.Generation.FreshnessHint = ""
+	} else if unchanged, done := unchangedOutcome(claim, previousDigest, outcomeDigest); done {
+		return unchanged, "", nil
 	}
 	if encoded, err := json.Marshal(result); err != nil {
 		return sdk.Result{}, "", fmt.Errorf("encode result: %w", err)
@@ -365,6 +372,9 @@ type stdioPlan struct {
 	claim          sdk.Claim
 	liveMode       bool
 	live           liveConfig
+	// cursor is the host-injected scope cursor, stripped from the config
+	// before any other key is read.
+	cursor hostCursor
 }
 
 // parseSDKStdio decodes and validates one collector SDK host request. It
@@ -381,6 +391,15 @@ func parseSDKStdio(stdin io.Reader) (stdioPlan, error) {
 	if err := stdio.RequireProtocol(request.ProtocolVersion, sdk.ProtocolVersionV1Alpha1); err != nil {
 		return stdioPlan{}, err
 	}
+	// The host cursor is stripped before the config readers run, and a
+	// malformed one fails open to a full scan. A valid cursor governs
+	// unchanged detection, so the legacy freshness.previousDigest
+	// short-circuit is bypassed: it would otherwise skip the cursor's
+	// config guard and 24h full-emit backstop. Without a valid cursor the
+	// legacy path runs exactly as before.
+	cursor, config := extractHostCursor(request.Config)
+	plan.cursor = cursor
+	request.Config = config
 	// source.input selects the offline file mode; its absence selects the
 	// config-driven live mode. A present-but-empty input behaves as absent
 	// so hosts can send the key unset.
@@ -411,6 +430,9 @@ func parseSDKStdio(stdin io.Reader) (stdioPlan, error) {
 		if err != nil {
 			return stdioPlan{}, err
 		}
+		if cursor.found {
+			previousDigest = ""
+		}
 		plan.inputPath = inputPath
 		plan.sourceURI = sourceURI
 		plan.previousDigest = previousDigest
@@ -420,6 +442,9 @@ func parseSDKStdio(stdin io.Reader) (stdioPlan, error) {
 	liveConfig, err := parseLiveConfig(request.Config)
 	if err != nil {
 		return stdioPlan{}, err
+	}
+	if cursor.found {
+		liveConfig.PreviousDigest = ""
 	}
 	plan.liveMode = true
 	plan.live = liveConfig

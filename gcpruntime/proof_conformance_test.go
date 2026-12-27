@@ -41,7 +41,7 @@ func proofManifest() conformance.Manifest {
 			Version:   "0.1.0",
 		},
 		Spec: conformance.Spec{
-			CompatibleCore: ">=0.0.5 <0.2.0",
+			CompatibleCore: ">=0.1.1 <0.2.0",
 			ComponentType:  "collector",
 			CollectorKinds: []string{CollectorKind, PostureCollectorKind},
 			Runtime: conformance.RuntimeContract{

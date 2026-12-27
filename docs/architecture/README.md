@@ -16,7 +16,7 @@ Sequence diagram: [One claim, start to finish](../diagrams/README.md#2-one-claim
 
 ## When something goes wrong
 
-Scopes naming different `credential_ref` values return a terminal result, because one claim uses one ADC identity. A scan that matches `freshness.previousDigest` returns a fact-free `unchanged` result. A result over the page budget truncates to a partial result carrying a collection warning; it's never split into pages, and it fails terminal with class `page-budget-exceeded` only when even a warning-only result cannot fit. A scope that can't be scanned fails closed with a terminal result; no claim reports complete for a scope it didn't read.
+Scopes naming different `credential_ref` values return a terminal result, because one claim uses one ADC identity. A clean scan whose digest matches a valid host scope cursor (or, without one, `freshness.previousDigest`) returns a fact-free `unchanged` result; a partial or degraded scan never does and instead advances the cursor to an unconfirmed sentinel so the next clean scan always emits in full (see [Scope cursor](../reference/configuration.md#scope-cursor)). A result over the page budget truncates to a partial result carrying a collection warning; it's never split into pages, and it fails terminal with class `page-budget-exceeded` only when even a warning-only result cannot fit. A scope that can't be scanned fails closed with a terminal result; no claim reports complete for a scope it didn't read.
 
 Failure-flow diagram: [When something goes wrong](../diagrams/README.md#3-when-something-goes-wrong).
 
