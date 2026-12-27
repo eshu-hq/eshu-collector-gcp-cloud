@@ -25,13 +25,33 @@ import (
 // lets a clean complete claim report unchanged with zero facts instead of
 // re-emitting the whole snapshot. There is no delta-hint consumer and no
 // partial-slice complete: the host treats a non-Git complete as a full
-// snapshot, so only a full, clean collection may advance or confirm it.
+// snapshot, so only a full, clean collection may confirm or advance to a
+// content digest.
+//
+// Any committed partial or degraded complete result overwrites the host's
+// active generation, so holding the prior clean digest would let the next
+// clean claim falsely match as unchanged and strand the graph on degraded
+// evidence. Degraded and partial results therefore clear
+// generation.freshness_hint and advance the cursor to
+// cursorUnconfirmedSentinel (hold=false, empty metadata), forcing the next
+// clean claim to miss and emit in full.
 
 const (
 	// cursorDigestVersion names the digest algorithm the cursor value was
 	// computed with. Bump it whenever ContentDigest or the emitted fact
 	// shape changes, so every stored cursor misses and forces a full emit.
 	cursorDigestVersion = "gcp-cloud-cursor-v1"
+	// cursorUnconfirmedSentinel is emitted as cursor_value (hold=false,
+	// empty metadata) on any committed partial or degraded complete result
+	// so any prior clean digest in collector_scope_cursors is overwritten
+	// and cannot falsely confirm a later claim as unchanged.
+	cursorUnconfirmedSentinel = "gcp-cloud-unconfirmed"
+	// cursorReasonUnconfirmed labels the sentinel advance on stderr so
+	// operators can distinguish degraded sentinel advances from clean ones.
+	cursorReasonUnconfirmed = "unconfirmed_degraded"
+	// cursorReasonUnconfirmedSentinel labels a clean claim that missed
+	// because the stored cursor held cursorUnconfirmedSentinel.
+	cursorReasonUnconfirmedSentinel = "unconfirmed_sentinel"
 	// cursorBackstopMaxAge forces a full emit once the last full emission
 	// recorded in full_at is at least this old, whatever the digest says.
 	cursorBackstopMaxAge = 24 * time.Hour
@@ -137,8 +157,13 @@ func cursorConfigFingerprint(plan stdioPlan, parentScopeKind, parentScopeID stri
 // stderr, before the health line.
 //
 //   - retryable and terminal results never carry a cursor.
-//   - partial or degraded complete results keep every fact and emit an
-//     explicit hold, so a degraded scan never confirms or advances.
+//   - partial or degraded complete results keep every fact, clear
+//     generation.freshness_hint, and emit an explicit unconfirmed sentinel
+//     advance (cursor_value="gcp-cloud-unconfirmed", hold=false, empty
+//     metadata) so no prior clean digest remains stored against a degraded
+//     active generation.
+//   - a stored unconfirmed sentinel never matches as unchanged; the next
+//     clean complete claim always misses and emits in full.
 //   - a clean complete result whose digest equals a guard-matching cursor
 //     younger than the backstop becomes unchanged with the cursor preserved.
 //   - any other clean complete result emits in full and advances the
@@ -158,13 +183,16 @@ func applyHostCursor(result sdk.Result, outcomeDigest string, cursor hostCursor,
 		return result, nil
 	}
 	if degradedResult(result) || outcomeDigest == "" {
-		scopecursor.LogDecision(stderr, scopecursor.DecisionHeld, "")
-		return result, scopecursor.Hold()
+		result.Generation.FreshnessHint = ""
+		scopecursor.LogDecision(stderr, scopecursor.DecisionAdvanced, cursorReasonUnconfirmed)
+		return result, &scopecursor.Update{CursorValue: cursorUnconfirmedSentinel}
 	}
 	decision, reason := scopecursor.DecisionAdvanced, ""
 	switch {
 	case !cursor.found:
 		decision = scopecursor.DecisionMiss
+	case cursor.state.CursorValue == cursorUnconfirmedSentinel:
+		decision, reason = scopecursor.DecisionMiss, cursorReasonUnconfirmedSentinel
 	case !scopecursor.GuardMatch(cursor.state, configFingerprint, cursorDigestVersion):
 		decision, reason = scopecursor.DecisionMiss, "guard_mismatch"
 	case scopecursor.BackstopDue(cursor.state, now, cursorBackstopMaxAge):

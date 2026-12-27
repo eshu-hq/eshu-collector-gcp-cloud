@@ -54,14 +54,16 @@ Redaction key material comes only from the `ESHU_GCP_REDACTION_KEY` environment 
 
 The host can inject its stored cursor for the claim scope as `host_scope_cursor` (eshu-hq/eshu#13386). The collector removes the key before reading any other config. A malformed or oversized cursor never fails the claim: the collector ignores it, logs `cursor_decision` `ignored_invalid` with a reason, and runs a full scan.
 
-This is a content-digest cursor. Every claim still runs the full bounded collection. The cursor value is the same content digest the result reports as its `freshness_hint`. Cursor metadata stores three guards: `config_fingerprint` (a SHA-256 of the effective non-secret scope, source URI, input, and limit settings; credential references are left out), `digest_version` (`gcp-cloud-cursor-v1`), and `full_at` (when the last full emission happened).
+This is a content-digest cursor. Every claim still runs the full bounded collection. On a clean complete claim, the cursor value is the same content digest the result reports as its `freshness_hint`. Cursor metadata stores three guards: `config_fingerprint` (a SHA-256 of the effective non-secret scope, source URI, input, and limit settings; credential references are left out), `digest_version` (`gcp-cloud-cursor-v1`), and `full_at` (when the last full emission happened).
 
 | Outcome | Facts | `cursor` on stdout | `cursor_decision` |
 |---|---|---|---|
 | Clean `complete`, cursor matches the digest, guards match, `full_at` under 24h old | None; `unchanged` with one `progress` status | Stored cursor, unchanged (keeps `full_at`) | `unchanged` |
-| Clean `complete`, anything else | All | Advances to the new digest, fresh guards, `full_at` now | `miss`, `advanced`, or `backstop_forced` |
-| `partial`, or `complete` carrying any warning fact or warning or failure status | All | `{"hold": true}` | `held` |
+| Clean `complete`, anything else (including recovery from `gcp-cloud-unconfirmed`) | All | Advances to the new digest, fresh guards, `full_at` now | `miss` (with `reason: unconfirmed_sentinel` or `guard_mismatch`), `advanced`, or `backstop_forced` |
+| `partial`, or `complete` carrying any warning fact, warning or failure status, or empty digest | All (`generation.freshness_hint` omitted) | `{"cursor_value": "gcp-cloud-unconfirmed"}` (`hold` false; `etag`, `serial`, `watermark_at`, and `metadata` omitted) | `advanced` (`reason: unconfirmed_degraded`) |
 | `retryable` or `terminal` | None | Never emitted | None |
+
+Committed `partial` and degraded `complete` results overwrite the scope's active generation in Eshu core, so advancing the cursor to the unconfirmed sentinel `gcp-cloud-unconfirmed` clears any prior clean digest instead of holding it. A stored `gcp-cloud-unconfirmed` sentinel never matches a subsequent claim as `unchanged` (even if the next claim is also degraded), ensuring the next clean claim always emits in full and recovers the scope without waiting for the 24-hour backstop. Degraded and partial claims also omit `generation.freshness_hint` so a stale clean digest is never copied onto a degraded generation.
 
 A valid host cursor takes precedence over `freshness.previousDigest`, so a matching previous digest can't skip the config guard or the 24-hour full-emit backstop. Without a valid cursor, `freshness.previousDigest` works as before. The collector never consumes delta hints and never reports a slice of the scope as `complete`.
 

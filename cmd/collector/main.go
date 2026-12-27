@@ -254,10 +254,10 @@ func collectSnapshotResult(claim sdk.Claim, snapshot gcpruntime.CollectedSnapsho
 		}
 	}
 	outcomeDigest := digestEvidence(snapshot.Envelopes)
-	if !snapshot.Partial {
-		if unchanged, done := unchangedOutcome(claim, previousDigest, outcomeDigest); done {
-			return unchanged, "", nil
-		}
+	if degradedResult(result) || outcomeDigest == "" {
+		result.Generation.FreshnessHint = ""
+	} else if unchanged, done := unchangedOutcome(claim, previousDigest, outcomeDigest); done {
+		return unchanged, "", nil
 	}
 	if encoded, err := json.Marshal(result); err != nil {
 		return sdk.Result{}, "", fmt.Errorf("encode result: %w", err)

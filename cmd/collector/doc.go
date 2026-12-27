@@ -12,6 +12,7 @@
 // Opted-in hosts inject a scope cursor as host_scope_cursor. The command
 // treats it as a canonical content-digest cursor: a clean complete claim
 // whose digest matches a guard-checked cursor reports unchanged, a partial
-// or degraded claim emits in full with an explicit cursor hold, and
+// or degraded claim emits in full with an empty freshness_hint and advances
+// the cursor to the unconfirmed sentinel (gcp-cloud-unconfirmed), and
 // retryable or terminal results never carry a cursor.
 package main

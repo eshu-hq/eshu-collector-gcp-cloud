@@ -38,7 +38,9 @@ func healthDigest(outcomeDigest string, result sdk.Result) string {
 // outcome digest never matches: the first claim after a fresh scan always
 // performs a full collection.
 func unchangedOutcome(claim sdk.Claim, previousDigest, outcomeDigest string) (sdk.Result, bool) {
-	if previousDigest == "" || outcomeDigest == "" || previousDigest != outcomeDigest {
+	if previousDigest == "" || outcomeDigest == "" ||
+		previousDigest == cursorUnconfirmedSentinel || outcomeDigest == cursorUnconfirmedSentinel ||
+		previousDigest != outcomeDigest {
 		return sdk.Result{}, false
 	}
 	now := time.Now().UTC()

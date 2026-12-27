@@ -37,11 +37,43 @@ func matchingCursor(t *testing.T, config map[string]any, digest string) map[stri
 	})
 }
 
-// TestHostCursorPartialClaimHolds proves a budget-truncated partial claim
-// never reports unchanged, even when a guard-matching cursor equals its
-// digest: it keeps every surviving fact and emits an explicit hold.
-func TestHostCursorPartialClaimHolds(t *testing.T) {
+func requireSentinelUpdate(t *testing.T, update *scopecursor.Update) {
+	t.Helper()
+	if update == nil || update.Hold || update.CursorValue != cursorUnconfirmedSentinel ||
+		update.ETag != "" || update.Serial != "" || update.WatermarkAt != "" || len(update.Metadata) != 0 {
+		t.Fatalf("update = %+v, want unconfirmed sentinel %q with hold=false and empty fields", update, cursorUnconfirmedSentinel)
+	}
+	if err := scopecursor.ValidateUpdate(update); err != nil {
+		t.Fatalf("sentinel update invalid: %v", err)
+	}
+}
+
+func requireSentinelStderr(t *testing.T, stderr string) {
+	t.Helper()
+	if !strings.Contains(stderr, decisionLine(scopecursor.DecisionAdvanced)) ||
+		!strings.Contains(stderr, `"reason":"`+cursorReasonUnconfirmed+`"`) {
+		t.Fatalf("stderr = %q, want advanced with reason %s", stderr, cursorReasonUnconfirmed)
+	}
+}
+
+// hostApplyCursor models core Eshu's collector_scope_cursors update:
+// hold=true leaves the stored cursor pinned to the prior value, whereas
+// hold=false replaces the stored cursor with the emitted update.
+func hostApplyCursor(stored map[string]any, update *scopecursor.Update) map[string]any {
+	if update == nil || update.Hold {
+		return stored
+	}
+	return hostCursorFrom(update)
+}
+
+// TestHostCursorPartialClaimEmitsSentinel proves a budget-truncated partial
+// claim never reports unchanged, clears generation.freshness_hint, keeps
+// every surviving fact, and emits the explicit unconfirmed sentinel advance.
+func TestHostCursorPartialClaimEmitsSentinel(t *testing.T) {
 	t.Parallel()
+
+	clean := runCursorClaim(t, cursorClaim(0), cursorConfig("../../testdata/complete.json", nil))
+	requireFullEmit(t, clean, scopecursor.DecisionMiss)
 
 	partialConfig := func() map[string]any {
 		return map[string]any{
@@ -49,29 +81,45 @@ func TestHostCursorPartialClaimHolds(t *testing.T) {
 			"limits": map[string]any{"claimTimeoutSeconds": 60.0, "maxPageBytes": 4500.0},
 		}
 	}
-	first := runCursorClaim(t, cursorClaim(0), partialConfig())
-	if first.result.State != sdk.ResultPartial {
-		t.Fatalf("state = %q, want partial under the page budget", first.result.State)
+	cfg := partialConfig()
+	cfg[scopecursor.HostConfigKey] = matchingCursor(t, partialConfig(), clean.cursor.CursorValue)
+	first := runCursorClaim(t, cursorClaim(1), cfg)
+	if first.result.State != sdk.ResultPartial || len(first.result.Facts) == 0 {
+		t.Fatalf("state = %q facts = %d, want partial with facts (never unchanged)", first.result.State, len(first.result.Facts))
 	}
-	config := partialConfig()
-	config[scopecursor.HostConfigKey] = matchingCursor(t, partialConfig(), first.result.Generation.FreshnessHint)
-	second := runCursorClaim(t, cursorClaim(1), config)
-	if second.result.State != sdk.ResultPartial || len(second.result.Facts) == 0 {
-		t.Fatalf("state = %q facts = %d, want partial with facts (never unchanged)", second.result.State, len(second.result.Facts))
+	if first.result.Generation.FreshnessHint != "" {
+		t.Fatalf("partial freshness_hint = %q, want empty (never copy stale clean digest)", first.result.Generation.FreshnessHint)
 	}
-	if got := string(second.keys["cursor"]); got != `{"hold":true}` {
-		t.Fatalf("cursor = %s, want {\"hold\":true}", got)
+	contract, _ := gcpHostContract(t)
+	if _, err := sdk.NewValidator(contract).ValidateResult(first.result); err != nil {
+		t.Fatalf("partial result fails SDK validation: %v", err)
 	}
-	if !strings.Contains(second.stderr, decisionLine(scopecursor.DecisionHeld)) {
-		t.Fatalf("stderr missing held decision: %q", second.stderr)
+	requireSentinelUpdate(t, first.cursor)
+	if got := string(first.keys["cursor"]); got != `{"cursor_value":"gcp-cloud-unconfirmed"}` {
+		t.Fatalf("cursor = %s, want {\"cursor_value\":\"gcp-cloud-unconfirmed\"}", got)
 	}
+	requireSentinelStderr(t, first.stderr)
+
+	// A second consecutive partial receiving the stored sentinel stays partial
+	// and never reports unchanged.
+	repeatCfg := partialConfig()
+	repeatCfg[scopecursor.HostConfigKey] = hostApplyCursor(nil, first.cursor)
+	repeat := runCursorClaim(t, cursorClaim(2), repeatCfg)
+	if repeat.result.State != sdk.ResultPartial || len(repeat.result.Facts) == 0 {
+		t.Fatalf("repeat partial state = %q facts = %d, want partial with facts", repeat.result.State, len(repeat.result.Facts))
+	}
+	if repeat.result.Generation.FreshnessHint != "" {
+		t.Fatalf("repeat partial freshness_hint = %q, want empty", repeat.result.Generation.FreshnessHint)
+	}
+	requireSentinelUpdate(t, repeat.cursor)
+	requireSentinelStderr(t, repeat.stderr)
 }
 
-// TestHostCursorDegradedCompleteHolds proves a complete-state result that
-// still carries degradation (an in-band warning fact for a forbidden
-// service, a warning status, or a failure status) holds instead of
-// confirming or advancing a matching cursor.
-func TestHostCursorDegradedCompleteHolds(t *testing.T) {
+// TestHostCursorDegradedCompleteEmitsSentinel proves a complete-state result
+// carrying any degradation (in-band warning fact, warning/failure status,
+// partial flag, partial state, or empty digest) clears freshness_hint and
+// emits the explicit unconfirmed sentinel advance instead of holding.
+func TestHostCursorDegradedCompleteEmitsSentinel(t *testing.T) {
 	t.Parallel()
 
 	digest := "gcp:" + strings.Repeat("a", 64)
@@ -80,13 +128,14 @@ func TestHostCursorDegradedCompleteHolds(t *testing.T) {
 		Metadata:    scopecursor.NewMetadata("fp", cursorDigestVersion, time.Now().UTC(), nil),
 	}}
 	resource := sdk.Fact{Kind: gcpcloud.GCPCloudResourceFactKind, StableKey: "r1"}
+	gen := sdk.Generation{ID: "gen-2", FreshnessHint: digest}
 	cases := map[string]sdk.Result{
-		"failed service warning fact": {State: sdk.ResultComplete, Facts: []sdk.Fact{resource, {Kind: gcpcloud.GCPCollectionWarningFactKind, StableKey: "w1"}}},
-		"warning status":              {State: sdk.ResultComplete, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusWarning, WarningCount: 1}}},
-		"failure status":              {State: sdk.ResultComplete, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusFailure, FailureClass: "service-forbidden"}}},
-		"partial flag":                {State: sdk.ResultComplete, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusProgress, Partial: true}}},
-		"partial state":               {State: sdk.ResultPartial, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusWarning, Partial: true}}},
-		"empty digest":                {State: sdk.ResultComplete},
+		"failed service warning fact": {State: sdk.ResultComplete, Generation: gen, Facts: []sdk.Fact{resource, {Kind: gcpcloud.GCPCollectionWarningFactKind, StableKey: "w1"}}},
+		"warning status":              {State: sdk.ResultComplete, Generation: gen, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusWarning, WarningCount: 1}}},
+		"failure status":              {State: sdk.ResultComplete, Generation: gen, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusFailure, FailureClass: "service-forbidden"}}},
+		"partial flag":                {State: sdk.ResultComplete, Generation: gen, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusProgress, Partial: true}}},
+		"partial state":               {State: sdk.ResultPartial, Generation: gen, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusWarning, Partial: true}}},
+		"empty digest":                {State: sdk.ResultComplete, Generation: gen},
 	}
 	for name, result := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -95,18 +144,188 @@ func TestHostCursorDegradedCompleteHolds(t *testing.T) {
 			if name == "empty digest" {
 				outcome = ""
 			}
-			got, update := applyHostCursor(result, outcome, cursor, "fp", time.Now().UTC(), io.Discard)
+			var stderr bytes.Buffer
+			got, update := applyHostCursor(result, outcome, cursor, "fp", time.Now().UTC(), &stderr)
 			if got.State != result.State || len(got.Facts) != len(result.Facts) {
-				t.Fatalf("result = %q/%d facts, want the full %q/%d unchanged", got.State, len(got.Facts), result.State, len(result.Facts))
+				t.Fatalf("result = %q/%d facts, want full %q/%d", got.State, len(got.Facts), result.State, len(result.Facts))
 			}
-			if update == nil || !update.Hold || update.CursorValue != "" {
-				t.Fatalf("update = %+v, want hold only", update)
+			if got.Generation.FreshnessHint != "" {
+				t.Fatalf("freshness_hint = %q, want empty (stale clean digest must not be copied)", got.Generation.FreshnessHint)
 			}
-			if err := scopecursor.ValidateUpdate(update); err != nil {
-				t.Fatalf("hold update invalid: %v", err)
+			requireSentinelUpdate(t, update)
+			raw, err := scopecursor.MarshalResult(got, update)
+			if err != nil {
+				t.Fatalf("MarshalResult error = %v", err)
 			}
+			keys := map[string]json.RawMessage{}
+			if err := json.Unmarshal(raw, &keys); err != nil {
+				t.Fatalf("json.Unmarshal error = %v", err)
+			}
+			if wire := string(keys["cursor"]); wire != `{"cursor_value":"gcp-cloud-unconfirmed"}` {
+				t.Fatalf("wire cursor = %s, want {\"cursor_value\":\"gcp-cloud-unconfirmed\"}", wire)
+			}
+			requireSentinelStderr(t, stderr.String())
 		})
 	}
+}
+
+// TestHostCursorSentinelNeverMatchesUnchanged proves a stored unconfirmed
+// sentinel can never match any subsequent claim as unchanged, even with
+// forged guard metadata, a contrived matching digest, or another degraded run.
+func TestHostCursorSentinelNeverMatchesUnchanged(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	digest := "gcp:" + strings.Repeat("b", 64)
+	resource := sdk.Fact{Kind: gcpcloud.GCPCloudResourceFactKind, StableKey: "r1"}
+	clean := sdk.Result{State: sdk.ResultComplete, Claim: cursorClaim(1), Generation: sdk.Generation{ID: "g1", FreshnessHint: digest}, Facts: []sdk.Fact{resource}}
+	degraded := sdk.Result{State: sdk.ResultComplete, Claim: cursorClaim(2), Generation: sdk.Generation{ID: "g2", FreshnessHint: digest}, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusWarning, WarningCount: 1}}}
+
+	sentinelStates := map[string]scopecursor.State{
+		"empty metadata": {CursorValue: cursorUnconfirmedSentinel},
+		"forged guards": {
+			CursorValue: cursorUnconfirmedSentinel,
+			Metadata:    scopecursor.NewMetadata("fp", cursorDigestVersion, now, nil),
+		},
+	}
+	for name, state := range sentinelStates {
+		t.Run("clean after sentinel/"+name, func(t *testing.T) {
+			t.Parallel()
+			var stderr bytes.Buffer
+			got, update := applyHostCursor(clean, digest, hostCursor{found: true, state: state}, "fp", now, &stderr)
+			if got.State != sdk.ResultComplete || len(got.Facts) != 1 {
+				t.Fatalf("state = %q facts = %d, want full complete", got.State, len(got.Facts))
+			}
+			if update == nil || update.Hold || update.CursorValue != digest {
+				t.Fatalf("update = %+v, want advance to %q", update, digest)
+			}
+			if !strings.Contains(stderr.String(), decisionLine(scopecursor.DecisionMiss)) ||
+				!strings.Contains(stderr.String(), `"reason":"`+cursorReasonUnconfirmedSentinel+`"`) {
+				t.Fatalf("stderr = %q, want miss with reason %s", stderr.String(), cursorReasonUnconfirmedSentinel)
+			}
+		})
+		t.Run("contrived matching digest/"+name, func(t *testing.T) {
+			t.Parallel()
+			got, _ := applyHostCursor(clean, cursorUnconfirmedSentinel, hostCursor{found: true, state: state}, "fp", now, io.Discard)
+			if got.State == sdk.ResultUnchanged {
+				t.Fatal("stored sentinel matched as unchanged on contrived digest")
+			}
+		})
+		t.Run("degraded after sentinel/"+name, func(t *testing.T) {
+			t.Parallel()
+			got, update := applyHostCursor(degraded, digest, hostCursor{found: true, state: state}, "fp", now, io.Discard)
+			if got.State == sdk.ResultUnchanged || got.Generation.FreshnessHint != "" {
+				t.Fatalf("degraded after sentinel = %q hint=%q, want degraded with empty hint", got.State, got.Generation.FreshnessHint)
+			}
+			requireSentinelUpdate(t, update)
+		})
+	}
+	if _, done := unchangedOutcome(cursorClaim(3), cursorUnconfirmedSentinel, cursorUnconfirmedSentinel); done {
+		t.Fatal("unchangedOutcome matched the unconfirmed sentinel")
+	}
+}
+
+// TestHostCursorCleanDegradedCleanRecoveryRegression proves the arbiter
+// accuracy invariant: clean(A) -> degraded/partial(B) -> clean(A) must commit
+// A in full on Claim 3 and never emit ResultUnchanged (which would strand the
+// host's active generation on degraded B when Hold() left digest(A) stored).
+func TestHostCursorCleanDegradedCleanRecoveryRegression(t *testing.T) {
+	t.Parallel()
+
+	t.Run("clean A -> partial B -> clean A", func(t *testing.T) {
+		t.Parallel()
+		// Claim 1: clean(A) commits and advances the host cursor to digest(A).
+		claim1 := runCursorClaim(t, cursorClaim(0), cursorConfig("../../testdata/complete.json", nil))
+		requireFullEmit(t, claim1, scopecursor.DecisionMiss)
+		stored := hostApplyCursor(nil, claim1.cursor)
+
+		// Claim 2: partial(B) truncates under a tight page budget, commits B,
+		// omits freshness_hint, and overwrites the host cursor with the sentinel.
+		partialCfg := map[string]any{
+			"source":                  map[string]any{"input": "../../testdata/complete.json"},
+			"limits":                  map[string]any{"claimTimeoutSeconds": 60.0, "maxPageBytes": 4500.0},
+			scopecursor.HostConfigKey: stored,
+		}
+		claim2 := runCursorClaim(t, cursorClaim(1), partialCfg)
+		if claim2.result.State != sdk.ResultPartial || len(claim2.result.Facts) == 0 {
+			t.Fatalf("claim 2 state = %q facts = %d, want partial with facts", claim2.result.State, len(claim2.result.Facts))
+		}
+		stored = hostApplyCursor(stored, claim2.cursor)
+
+		// Claim 3: clean(A) recovers; it must commit A in full, never unchanged.
+		claim3 := runCursorClaim(t, cursorClaim(2), cursorConfig("../../testdata/complete.json", map[string]any{
+			scopecursor.HostConfigKey: stored,
+		}))
+		if claim3.result.State == sdk.ResultUnchanged {
+			t.Fatal("claim 3 wrongly emitted ResultUnchanged after partial claim 2 (stale cursor)")
+		}
+		requireFullEmit(t, claim3, scopecursor.DecisionMiss)
+		if len(claim3.result.Facts) != len(claim1.result.Facts) {
+			t.Fatalf("claim 3 facts = %d, want full %d", len(claim3.result.Facts), len(claim1.result.Facts))
+		}
+		if claim3.cursor.CursorValue != claim1.cursor.CursorValue {
+			t.Fatalf("claim 3 cursor = %q, want clean digest %q", claim3.cursor.CursorValue, claim1.cursor.CursorValue)
+		}
+		if !strings.Contains(claim3.stderr, `"reason":"`+cursorReasonUnconfirmedSentinel+`"`) {
+			t.Fatalf("claim 3 stderr = %q, want miss reason %s", claim3.stderr, cursorReasonUnconfirmedSentinel)
+		}
+		if claim2.result.Generation.FreshnessHint != "" {
+			t.Fatalf("claim 2 freshness_hint = %q, want empty", claim2.result.Generation.FreshnessHint)
+		}
+		requireSentinelUpdate(t, claim2.cursor)
+	})
+
+	t.Run("clean A -> degraded complete B -> clean A", func(t *testing.T) {
+		t.Parallel()
+		now := time.Now().UTC()
+		digestA := "gcp:" + strings.Repeat("c", 64)
+		resource := sdk.Fact{Kind: gcpcloud.GCPCloudResourceFactKind, StableKey: "r1"}
+		cleanA := sdk.Result{
+			State:      sdk.ResultComplete,
+			Claim:      cursorClaim(0),
+			Generation: sdk.Generation{ID: "gen-a", FreshnessHint: digestA},
+			Facts:      []sdk.Fact{resource},
+		}
+		degradedCases := map[string]sdk.Result{
+			"warning fact":   {State: sdk.ResultComplete, Claim: cursorClaim(1), Generation: sdk.Generation{ID: "gen-b", FreshnessHint: digestA}, Facts: []sdk.Fact{resource, {Kind: gcpcloud.GCPCollectionWarningFactKind, StableKey: "w1"}}},
+			"warning status": {State: sdk.ResultComplete, Claim: cursorClaim(1), Generation: sdk.Generation{ID: "gen-b", FreshnessHint: digestA}, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusWarning, WarningCount: 1}}},
+			"failure status": {State: sdk.ResultComplete, Claim: cursorClaim(1), Generation: sdk.Generation{ID: "gen-b", FreshnessHint: digestA}, Facts: []sdk.Fact{resource}, Statuses: []sdk.Status{{Class: sdk.StatusFailure, FailureClass: "service-forbidden"}}},
+		}
+		for name, degradedB := range degradedCases {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				// Claim 1: clean(A).
+				got1, upd1 := applyHostCursor(cleanA, digestA, hostCursor{}, "fp", now, io.Discard)
+				if got1.State != sdk.ResultComplete || upd1 == nil || upd1.CursorValue != digestA {
+					t.Fatalf("claim 1 = %q/%+v, want complete advancing to %q", got1.State, upd1, digestA)
+				}
+				state := scopecursor.State{CursorValue: upd1.CursorValue, Metadata: upd1.Metadata}
+
+				// Claim 2: degraded complete(B) commits and advances to sentinel.
+				got2, upd2 := applyHostCursor(degradedB, digestA, hostCursor{found: true, state: state}, "fp", now.Add(time.Minute), io.Discard)
+				if upd2 != nil && !upd2.Hold {
+					state = scopecursor.State{CursorValue: upd2.CursorValue, Metadata: upd2.Metadata}
+				}
+
+				// Claim 3: clean(A) must commit in full, never ResultUnchanged.
+				var stderr bytes.Buffer
+				got3, upd3 := applyHostCursor(cleanA, digestA, hostCursor{found: true, state: state}, "fp", now.Add(2*time.Minute), &stderr)
+				if got3.State != sdk.ResultComplete || len(got3.Facts) != len(cleanA.Facts) {
+					t.Fatalf("claim 3 = %q/%d facts, want full complete (not unchanged)", got3.State, len(got3.Facts))
+				}
+				if upd3 == nil || upd3.Hold || upd3.CursorValue != digestA {
+					t.Fatalf("claim 3 update = %+v, want clean advance to %q", upd3, digestA)
+				}
+				if !strings.Contains(stderr.String(), `"reason":"`+cursorReasonUnconfirmedSentinel+`"`) {
+					t.Fatalf("claim 3 stderr = %q, want miss reason %s", stderr.String(), cursorReasonUnconfirmedSentinel)
+				}
+				if got2.Generation.FreshnessHint != "" {
+					t.Fatalf("claim 2 freshness_hint = %q, want empty", got2.Generation.FreshnessHint)
+				}
+				requireSentinelUpdate(t, upd2)
+			})
+		}
+	})
 }
 
 // TestHostCursorNeverOnRetryableOrTerminal proves retryable and terminal
