@@ -19,7 +19,8 @@ The host request `config` JSON object configures each claim (see [config.example
 | `source.input` | No | Flag default `testdata/complete.json` | Fixture file to read instead of Google Cloud |
 | `source.sourceURI` | No | `https://example.invalid/source/gcp-cloud` | Credential-free source address recorded on facts |
 | `source.redactionKeyEnv` | Yes for live | Must be `ESHU_GCP_REDACTION_KEY` | Name of the env var holding HMAC-SHA256 redaction key material |
-| `freshness.previousDigest` | No | Empty | Prior digest; an unchanged scan returns a fact-free `unchanged` result |
+| `freshness.previousDigest` | No | Empty | Prior digest; an unchanged scan returns a fact-free `unchanged` result. Ignored when a valid `host_scope_cursor` is present |
+| `host_scope_cursor` | No | Absent | Host-injected scope cursor state; see [Scope cursor](#scope-cursor). Operators never set it |
 | `limits.maxRecordsPerClaim` | No | `5000` | Maximum facts in one claim |
 | `limits.maxPayloadBytes` | No | `65536` | Maximum bytes in one fact payload |
 | `limits.claimTimeoutSeconds` | No | `300` | Maximum wall-clock seconds for one claim |
@@ -48,6 +49,21 @@ See [GCP read-only IAM](gcp-readonly-iam.md) for the exact endpoint-to-permissio
 OAuth2 token scope vs. IAM authorization: `gcpruntime.NewADCLiveClient` requests an ADC token using `catalog.CloudAssetInventoryOAuthScope` (GCP's `cloud-platform` OAuth2 scope, which Cloud Asset Inventory `assets.list` requires on access tokens). OAuth2 scopes never grant permissions on their own — effective access is the intersection of the OAuth2 scope and the IAM roles bound to the principal. Binding only the read-only IAM roles above (combined with `LiveClient`'s GET-only transport) prevents writes and data-plane reads.
 
 Redaction key material comes only from the `ESHU_GCP_REDACTION_KEY` environment variable; config names that variable, never its value. One claim uses one ADC identity, so scopes naming different `credential_ref` values return a terminal result (`multi-credential-activations-unsupported`).
+
+## Scope cursor
+
+The host can inject its stored cursor for the claim scope as `host_scope_cursor` (eshu-hq/eshu#13386). The collector removes the key before reading any other config. A malformed or oversized cursor never fails the claim: the collector ignores it, logs `cursor_decision` `ignored_invalid` with a reason, and runs a full scan.
+
+This is a content-digest cursor. Every claim still runs the full bounded collection. The cursor value is the same content digest the result reports as its `freshness_hint`. Cursor metadata stores three guards: `config_fingerprint` (a SHA-256 of the effective non-secret scope, source URI, input, and limit settings; credential references are left out), `digest_version` (`gcp-cloud-cursor-v1`), and `full_at` (when the last full emission happened).
+
+| Outcome | Facts | `cursor` on stdout | `cursor_decision` |
+|---|---|---|---|
+| Clean `complete`, cursor matches the digest, guards match, `full_at` under 24h old | None; `unchanged` with one `progress` status | Stored cursor, unchanged (keeps `full_at`) | `unchanged` |
+| Clean `complete`, anything else | All | Advances to the new digest, fresh guards, `full_at` now | `miss`, `advanced`, or `backstop_forced` |
+| `partial`, or `complete` carrying any warning fact or warning or failure status | All | `{"hold": true}` | `held` |
+| `retryable` or `terminal` | None | Never emitted | None |
+
+A valid host cursor takes precedence over `freshness.previousDigest`, so a matching previous digest can't skip the config guard or the 24-hour full-emit backstop. Without a valid cursor, `freshness.previousDigest` works as before. The collector never consumes delta hints and never reports a slice of the scope as `complete`.
 
 ## Claim budget
 
