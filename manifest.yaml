@@ -6,11 +6,11 @@ metadata:
   publisher: eshu-hq
   version: 0.3.0
 spec:
-  # Floor demonstrated by the ops-qa cutover (eshu-hq/eshu#8856): the same
-  # range the sibling aws-cloud satellite declares, and the chart's
-  # install gate requires it (spec.compatibleCore is required on a dev
-  # core). The satellite speaks collector-sdk/v1alpha1 against that core.
-  compatibleCore: ">=0.0.5 <0.2.0"
+  # Floor requires Eshu core >=0.1.1 (first tagged core carrying #13386
+  # additive top-level "cursor" decode on PagedRunner; v0.1.0 fails closed
+  # on unknown top-level "cursor"). Main-branch dev cores with #13386 pass
+  # via ESHU_COMPONENT_CORE_VERSION=dev.
+  compatibleCore: ">=0.1.1 <0.2.0"
   componentType: collector
   collectorKinds:
     - gcp

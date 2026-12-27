@@ -160,8 +160,9 @@ func TestPreviousDigestStillWorksWithoutCursor(t *testing.T) {
 }
 
 // TestValidCursorOverridesPreviousDigest proves a valid host cursor
-// governs unchanged detection: a matching previousDigest cannot skip the
-// cursor's 24h full-emit backstop.
+// governs unchanged detection in both file and live config parsing: a matching
+// previousDigest cannot skip the cursor's 24h full-emit backstop, whereas a
+// malformed host cursor fails open and preserves freshness.previousDigest.
 func TestValidCursorOverridesPreviousDigest(t *testing.T) {
 	t.Parallel()
 
@@ -174,6 +175,48 @@ func TestValidCursorOverridesPreviousDigest(t *testing.T) {
 	})
 	wire := runCursorClaim(t, cursorClaim(1), config)
 	requireFullEmit(t, wire, scopecursor.DecisionBackstopForced)
+
+	// Malformed cursor fails open and preserves legacy freshness.previousDigest.
+	badConfig := cursorConfig("../../testdata/complete.json", map[string]any{
+		"freshness":               map[string]any{"previousDigest": first.result.Generation.FreshnessHint},
+		scopecursor.HostConfigKey: "not-an-object",
+	})
+	badWire := runCursorClaim(t, cursorClaim(2), badConfig)
+	if badWire.result.State != sdk.ResultUnchanged || len(badWire.result.Facts) != 0 {
+		t.Fatalf("malformed cursor + matching previousDigest = %q/%d facts, want legacy unchanged", badWire.result.State, len(badWire.result.Facts))
+	}
+	if _, present := badWire.keys["cursor"]; present {
+		t.Fatal("malformed cursor + legacy unchanged must not emit cursor")
+	}
+
+	// Live-mode parseSDKStdio clears live.PreviousDigest when a valid host
+	// cursor is present and retains it when the host cursor is malformed.
+	parseLive := func(cursorVal any) stdioPlan {
+		t.Helper()
+		liveCfg := hostActivationConfig()
+		liveCfg["freshness"] = map[string]any{"previousDigest": "gcp:legacy-digest"}
+		if cursorVal != nil {
+			liveCfg[scopecursor.HostConfigKey] = cursorVal
+		}
+		var stdin bytes.Buffer
+		req := sdkRequest{ProtocolVersion: sdk.ProtocolVersionV1Alpha1, Claim: cursorClaim(3), Config: liveCfg}
+		if err := json.NewEncoder(&stdin).Encode(req); err != nil {
+			t.Fatalf("json.Encode(live req) error = %v", err)
+		}
+		plan, err := parseSDKStdio(&stdin)
+		if err != nil {
+			t.Fatalf("parseSDKStdio(live) error = %v", err)
+		}
+		return plan
+	}
+	validLive := parseLive(hostCursorFrom(&stale))
+	if !validLive.cursor.found || validLive.live.PreviousDigest != "" || validLive.previousDigest != "" {
+		t.Fatalf("live valid cursor did not clear previousDigest: found=%v live=%q plan=%q", validLive.cursor.found, validLive.live.PreviousDigest, validLive.previousDigest)
+	}
+	badLive := parseLive("not-an-object")
+	if badLive.cursor.found || badLive.cursor.invalidReason == "" || badLive.live.PreviousDigest != "gcp:legacy-digest" {
+		t.Fatalf("live malformed cursor did not retain previousDigest: cursor=%+v live=%q", badLive.cursor, badLive.live.PreviousDigest)
+	}
 }
 
 // TestCursorConfigFingerprintScope proves the fingerprint tracks the

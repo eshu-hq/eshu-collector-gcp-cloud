@@ -23,7 +23,7 @@ Each run writes one health line to stderr with liveness, last success time and d
 | `github.com/eshu-hq/eshu-sdk/collector` | Pinned in [go.mod](../../go.mod) | [go.mod](../../go.mod) |
 | `github.com/eshu-hq/eshu-sdk/factschema` | Pinned in [go.mod](../../go.mod) | [go.mod](../../go.mod) |
 | Host protocol | `collector-sdk/v1alpha1`, `process` adapter | [manifest.yaml](../../manifest.yaml) |
-| Eshu core compatibility | `>=0.0.5 <0.2.0` | [manifest.yaml](../../manifest.yaml) |
+| Eshu core compatibility | `>=0.1.1 <0.2.0` | [manifest.yaml](../../manifest.yaml) |
 | Producer identity | `collector-gcp-cloud`, version `0.1.4` | [manifest.yaml](../../manifest.yaml) |
 
 For host protocol details shared across all Eshu collectors, see the [Collector Authoring Guide](https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/collector-authoring.md) and [Wire Up a Collector](https://github.com/eshu-hq/eshu-sdk/blob/main/docs/guides/wire-up-a-collector.md).
