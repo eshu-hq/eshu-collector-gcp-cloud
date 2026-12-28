@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -61,7 +61,7 @@ func extractComputeNetwork(ctx ExtractContext) (AttributeExtraction, error) {
 			continue
 		}
 		anchors = append(anchors, name)
-		rels = append(rels, computeNetworkEdge(ctx, catalog.RelationshipTypeNetworkContainsSubnetwork, name, assetTypeComputeSubnetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeNetworkContainsSubnetwork, name, assetTypeComputeSubnetwork))
 	}
 
 	for _, peering := range data.Peerings {
@@ -77,7 +77,7 @@ func extractComputeNetwork(ctx ExtractContext) (AttributeExtraction, error) {
 			continue
 		}
 		anchors = append(anchors, name)
-		rels = append(rels, computeNetworkEdge(ctx, catalog.RelationshipTypeNetworkPeersWithNetwork, name, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeNetworkPeersWithNetwork, name, assetTypeComputeNetwork))
 	}
 
 	return AttributeExtraction{
@@ -115,18 +115,4 @@ func computeNetworkAttributes(data computeNetworkData) map[string]any {
 		attrs["peering_count"] = n
 	}
 	return attrs
-}
-
-// computeFullResourceNameFromSelfLink converts a Compute Engine selfLink or a
-// peering network reference into its Cloud Asset Inventory full resource name.
-// The Compute API expresses these references as a full selfLink
-func computeNetworkEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

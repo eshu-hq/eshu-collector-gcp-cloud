@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -64,19 +64,19 @@ func extractVpnTunnel(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if gatewayName := computeResourceFullNameFromSelfLink(data.VPNGateway, "vpnGateways", ctx.ProjectID); gatewayName != "" {
 		anchors = append(anchors, gatewayName)
-		rels = append(rels, vpnTunnelEdge(ctx, catalog.RelationshipTypeVpnTunnelUsesVpnGateway, gatewayName, catalog.AssetTypeComputeVPNGateway))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeVpnTunnelUsesVpnGateway, gatewayName, catalog.AssetTypeComputeVPNGateway))
 	}
 	if targetGatewayName := computeResourceFullNameFromSelfLink(data.TargetVPNGateway, "targetVpnGateways", ctx.ProjectID); targetGatewayName != "" {
 		anchors = append(anchors, targetGatewayName)
-		rels = append(rels, vpnTunnelEdge(ctx, catalog.RelationshipTypeVpnTunnelUsesTargetVpnGateway, targetGatewayName, catalog.AssetTypeComputeTargetVPNGateway))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeVpnTunnelUsesTargetVpnGateway, targetGatewayName, catalog.AssetTypeComputeTargetVPNGateway))
 	}
 	if peerName, peerType := vpnTunnelPeerGateway(data, ctx.ProjectID); peerName != "" {
 		anchors = append(anchors, peerName)
-		rels = append(rels, vpnTunnelEdge(ctx, catalog.RelationshipTypeVpnTunnelPeersWithVpnGateway, peerName, peerType))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeVpnTunnelPeersWithVpnGateway, peerName, peerType))
 	}
 	if routerName := computeResourceFullNameFromSelfLink(data.Router, "routers", ctx.ProjectID); routerName != "" {
 		anchors = append(anchors, routerName)
-		rels = append(rels, vpnTunnelEdge(ctx, catalog.RelationshipTypeVpnTunnelUsesRouter, routerName, catalog.AssetTypeComputeRouter))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeVpnTunnelUsesRouter, routerName, catalog.AssetTypeComputeRouter))
 	}
 
 	return AttributeExtraction{
@@ -140,17 +140,4 @@ func vpnTunnelPeerGateway(data vpnTunnelData, sourceProjectID string) (fullName,
 		return name, catalog.AssetTypeComputeExternalVPNGateway
 	}
 	return "", ""
-}
-
-// vpnTunnelEdge builds a supported typed relationship observation rooted at the
-// VPN tunnel.
-func vpnTunnelEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

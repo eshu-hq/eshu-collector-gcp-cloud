@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -99,24 +99,24 @@ func extractDataflowJob(ctx ExtractContext) (AttributeExtraction, error) {
 		if kms := cmekKeyFullResourceName(env.ServiceKmsKeyName); kms != "" {
 			attrs["service_kms_key_name"] = strings.TrimPrefix(kms, cloudKMSResourceNamePrefix)
 			anchors = append(anchors, kms)
-			rels = append(rels, dataflowJobEdge(ctx, catalog.RelationshipTypeDataflowJobEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDataflowJobEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
 		}
 
 		if net, subnet := dataflowJobWorkerPoolNetwork(env.WorkerPools, ctx.ProjectID); net != "" || subnet != "" {
 			if net != "" {
 				anchors = append(anchors, net)
-				rels = append(rels, dataflowJobEdge(ctx, catalog.RelationshipTypeDataflowJobUsesNetwork, net, assetTypeComputeNetwork))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDataflowJobUsesNetwork, net, assetTypeComputeNetwork))
 			}
 			if subnet != "" {
 				anchors = append(anchors, subnet)
-				rels = append(rels, dataflowJobEdge(ctx, catalog.RelationshipTypeDataflowJobUsesSubnetwork, subnet, assetTypeComputeSubnetwork))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDataflowJobUsesSubnetwork, subnet, assetTypeComputeSubnetwork))
 			}
 		}
 
 		if bucket := dataflowStagingBucket(env.TempStoragePrefix); bucket != "" {
 			name := storageBucketResourceNamePrefixFmt + bucket
 			anchors = append(anchors, name)
-			rels = append(rels, dataflowJobEdge(ctx, catalog.RelationshipTypeDataflowJobUsesStagingBucket, name, assetTypeStorageBucket))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDataflowJobUsesStagingBucket, name, assetTypeStorageBucket))
 		}
 	}
 
@@ -273,17 +273,4 @@ func dataflowStagingBucket(prefix string) string {
 		return strings.TrimSpace(bucket)
 	}
 	return ""
-}
-
-// dataflowJobEdge builds one typed provider relationship observation anchored
-// on the Dataflow Job's CAI full resource name.
-func dataflowJobEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

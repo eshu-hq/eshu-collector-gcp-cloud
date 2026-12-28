@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"bytes"
@@ -74,12 +74,12 @@ func extractBigQueryRoutine(ctx ExtractContext) (AttributeExtraction, error) {
 	var rels []RelationshipObservation
 	if dataset := bigQueryRoutineDatasetFullName(ctx, data); dataset != "" {
 		anchors = append(anchors, dataset)
-		rels = append(rels, bigQueryRoutineEdge(ctx, catalog.RelationshipTypeRoutineInDataset, dataset, catalog.AssetTypeBigQueryDataset))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRoutineInDataset, dataset, catalog.AssetTypeBigQueryDataset))
 	}
 	if data.RemoteFunctionOptions != nil {
 		if conn := bigQueryConnectionFullName(data.RemoteFunctionOptions.Connection); conn != "" {
 			anchors = append(anchors, conn)
-			rels = append(rels, bigQueryRoutineEdge(ctx, catalog.RelationshipTypeRoutineUsesConnection, conn, catalog.AssetTypeBigQueryConnection))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRoutineUsesConnection, conn, catalog.AssetTypeBigQueryConnection))
 		}
 	}
 
@@ -159,17 +159,4 @@ func bigQueryConnectionFullName(connectionRef string) string {
 		return ""
 	}
 	return catalog.BigQueryConnectionResourcePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// bigQueryRoutineEdge builds one typed provider relationship observation anchored
-// on the routine's CAI full resource name.
-func bigQueryRoutineEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

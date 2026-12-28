@@ -9,8 +9,8 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
 )
 
-// ParentScopeKind and its bounded values live in the catalog leaf (#6696,
-// slice L) so the root, every extractor file, and the runtime subpackages
+// ParentScopeKind and its bounded values live in the catalog leaf
+// so the root, every extractor file, and the runtime subpackages
 // share one definition. The alias keeps the Boundary shape and every
 // existing extractor reference compiling unchanged.
 type ParentScopeKind = catalog.ParentScopeKind

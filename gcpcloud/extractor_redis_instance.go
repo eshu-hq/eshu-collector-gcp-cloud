@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -64,14 +64,14 @@ func extractRedisInstance(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if networkName := computeFullResourceNameFromSelfLink(data.AuthorizedNetwork, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, redisInstanceEdge(ctx, catalog.RelationshipTypeRedisInstanceInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRedisInstanceInNetwork, networkName, assetTypeComputeNetwork))
 	}
 
 	if kms := strings.TrimSpace(data.CustomerManagedKey); kms != "" {
 		if kmsName := cmekKeyFullResourceName(kms); kmsName != "" {
 			attrs["customer_managed_key"] = strings.TrimPrefix(kmsName, cloudKMSResourceNamePrefix)
 			anchors = append(anchors, kmsName)
-			rels = append(rels, redisInstanceEdge(ctx, catalog.RelationshipTypeRedisInstanceEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRedisInstanceEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
 		}
 	}
 
@@ -127,17 +127,4 @@ func redisInstanceAttributes(data redisInstanceData) map[string]any {
 		}
 	}
 	return attrs
-}
-
-// redisInstanceEdge builds a supported typed relationship observation rooted
-// at the Memorystore Redis instance.
-func redisInstanceEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

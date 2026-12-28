@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -80,16 +80,16 @@ func extractInterconnectAttachment(ctx ExtractContext) (AttributeExtraction, err
 	var rels []RelationshipObservation
 	if routerName := computeResourceFullNameFromSelfLink(data.Router, "routers", ctx.ProjectID); routerName != "" {
 		anchors = append(anchors, routerName)
-		rels = append(rels, interconnectAttachmentEdge(ctx, catalog.RelationshipTypeInterconnectAttachmentUsesRouter, routerName, catalog.AssetTypeComputeRouter))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeInterconnectAttachmentUsesRouter, routerName, catalog.AssetTypeComputeRouter))
 	}
 	if interconnectName := computeResourceFullNameFromSelfLink(data.Interconnect, "interconnects", ctx.ProjectID); interconnectName != "" {
 		anchors = append(anchors, interconnectName)
-		rels = append(rels, interconnectAttachmentEdge(ctx, catalog.RelationshipTypeInterconnectAttachmentUsesInterconnect, interconnectName, catalog.AssetTypeComputeInterconnect))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeInterconnectAttachmentUsesInterconnect, interconnectName, catalog.AssetTypeComputeInterconnect))
 	}
 	if data.L2Forwarding != nil {
 		if networkName := computeFullResourceNameFromSelfLink(data.L2Forwarding.Network, ctx.ProjectID); networkName != "" {
 			anchors = append(anchors, networkName)
-			rels = append(rels, interconnectAttachmentEdge(ctx, catalog.RelationshipTypeInterconnectAttachmentUsesNetwork, networkName, assetTypeComputeNetwork))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeInterconnectAttachmentUsesNetwork, networkName, assetTypeComputeNetwork))
 		}
 	}
 
@@ -130,17 +130,4 @@ func interconnectAttachmentAttributes(data interconnectAttachmentData) map[strin
 		attrs["creation_time"] = v
 	}
 	return attrs
-}
-
-// interconnectAttachmentEdge builds a supported typed relationship
-// observation rooted at the InterconnectAttachment.
-func interconnectAttachmentEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

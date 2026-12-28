@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -94,16 +94,16 @@ func extractBackendService(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if policyName := computeResourceFullNameFromSelfLink(data.SecurityPolicy, "securityPolicies", ctx.ProjectID); policyName != "" {
 		anchors = append(anchors, policyName)
-		rels = append(rels, backendServiceEdge(ctx, catalog.RelationshipTypeBackendServiceUsesSecurityPolicy, policyName, catalog.AssetTypeComputeSecurityPolicy))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBackendServiceUsesSecurityPolicy, policyName, catalog.AssetTypeComputeSecurityPolicy))
 	}
 	if edgePolicyName := computeResourceFullNameFromSelfLink(data.EdgeSecurityPolicy, "securityPolicies", ctx.ProjectID); edgePolicyName != "" {
 		anchors = append(anchors, edgePolicyName)
-		rels = append(rels, backendServiceEdge(ctx, catalog.RelationshipTypeBackendServiceUsesEdgeSecurityPolicy, edgePolicyName, catalog.AssetTypeComputeSecurityPolicy))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBackendServiceUsesEdgeSecurityPolicy, edgePolicyName, catalog.AssetTypeComputeSecurityPolicy))
 	}
 	for _, hc := range data.HealthChecks {
 		if hcName := computeResourceFullNameFromSelfLink(hc, "healthChecks", ctx.ProjectID); hcName != "" {
 			anchors = append(anchors, hcName)
-			rels = append(rels, backendServiceEdge(ctx, catalog.RelationshipTypeBackendServiceUsesHealthCheck, hcName, catalog.AssetTypeComputeHealthCheck))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBackendServiceUsesHealthCheck, hcName, catalog.AssetTypeComputeHealthCheck))
 		}
 	}
 	for _, backend := range data.Backends {
@@ -112,7 +112,7 @@ func extractBackendService(ctx ExtractContext) (AttributeExtraction, error) {
 			continue
 		}
 		anchors = append(anchors, groupName)
-		rels = append(rels, backendServiceEdge(ctx, catalog.RelationshipTypeBackendServiceHasBackend, groupName, groupType))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBackendServiceHasBackend, groupName, groupType))
 	}
 
 	return AttributeExtraction{
@@ -176,17 +176,4 @@ func backendServiceGroupEdge(group, sourceProjectID string) (assetType, fullName
 		}
 	}
 	return "", ""
-}
-
-// backendServiceEdge builds a supported typed relationship observation rooted
-// at the backend service.
-func backendServiceEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

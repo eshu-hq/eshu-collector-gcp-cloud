@@ -23,7 +23,7 @@ go run ./cmd/collector --input testdata/complete.json
 
 This exits `0`, logs one `collector health:` JSON line to stderr, and writes a `complete` `collector-sdk/v1alpha1` result to stdout containing 4 facts (`2` `gcp_cloud_resource` and `2` `gcp_tag_observation`, with HMAC-redacted tag values and startup-script secrets stripped).
 
-To test the host stdio contract locally with the same fixture, see [Getting started](docs/getting-started/README.md). For live Google Cloud activations, start from [config.example.json](config.example.json) and bind the least-privilege read-only IAM roles documented in [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) (`roles/cloudasset.viewer`, plus opt-in `roles/resourcemanager.tagViewer` when Resource Manager tags are enabled).
+To test the host stdio contract locally with the same fixture, see [Deployment](docs/deployment.md#quickstart). For live Google Cloud activations, start from [config.example.json](config.example.json) and bind the least-privilege read-only IAM roles documented in [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) (`roles/cloudasset.viewer`, plus opt-in `roles/resourcemanager.tagViewer` when Resource Manager tags are enabled).
 
 ## When to use it
 
@@ -37,11 +37,22 @@ Use it when Eshu needs evidence about Google Cloud resources under one organizat
 
 ## How Eshu runs it
 
-The host runs one claim per process invocation. It starts `./collector --sdk-stdio`, writes one `collector-sdk/v1alpha1` JSON request (carrying the activation `config` object from [config.example.json](config.example.json)) to stdin, and reads one result from stdout. The host owns admission and storage; this binary never commits facts itself.
+The host runs one claim per process invocation. It starts `./collector --sdk-stdio`, writes one `collector-sdk/v1alpha1` JSON request (carrying the activation `config` object from [config.example.json](config.example.json)) to stdin, and reads one result from stdout. It also supports the additive host-owned scope cursor extension (`host_scope_cursor` in / optional top-level `cursor` out, following `v1alpha3` cursor semantics while keeping the `collector-sdk/v1alpha1` request version) so unchanged clean scans skip redundant fact emission. The host owns admission and storage; this binary never commits facts itself.
 
 ## Required permissions and least-privilege IAM roles
 
-In live mode, `gcpruntime.LiveClient` sends only `HTTP GET` requests to metadata endpoints; it never calls Google Cloud write APIs or reads data-plane contents (Cloud Storage objects, Secret Manager payloads, or BigQuery table rows). Bind only the predefined read-only IAM roles matching the features enabled in your activation config:
+In live mode, `gcpruntime.LiveClient` sends only `HTTP GET` requests to metadata endpoints; it never calls Google Cloud write APIs or reads data-plane contents (Cloud Storage objects, Secret Manager payloads, or BigQuery table rows).
+
+```mermaid
+flowchart LR
+    ADC["Google ADC / Workload Identity"] --> Token["OAuth2 token (cloud-platform scope)"]
+    Token -->|"HTTP GET"| CAI["Cloud Asset Inventory"]
+    Token -->|"HTTP GET (opt-in)"| CRM["Resource Manager Tags"]
+    CAI --> Out["Emit redacted facts"]
+    CRM --> Out
+```
+
+Bind only the predefined read-only IAM roles matching the features enabled in your activation config:
 
 | Role | Scope | When required | API endpoint / header |
 |---|---|---|---|
@@ -66,16 +77,13 @@ Parent scopes (`scopes[].parent_scope_kind`, `scopes[].parent_scope_id`) and quo
 
 ## Documentation
 
-Start at the [docs index](docs/README.md) for this collector, or go to the central [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md) for platform architecture, deployment, and cross-collector guides. Most-used pages in this repository:
-
 | Page | What you'll find there |
 |---|---|
-| [Getting started](docs/getting-started/README.md) | Run it locally via CLI and `--sdk-stdio` |
-| [Configuration](docs/reference/configuration.md) | Every config field, CLI flag, credentials, and claim budget (with [config.example.json](config.example.json)) |
-| [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) | Exact API endpoints queried, least-privilege IAM roles, and OAuth2 scope vs. IAM boundaries |
-| [Facts](docs/reference/facts.md) | The 10 fact kinds emitted, mirroring [manifest.yaml](manifest.yaml) |
-| [Operate](docs/guides/operate.md) | Running under the Eshu host, health signals, and dependencies |
-| [Diagrams](docs/diagrams/README.md) | Architecture and failure-flow diagrams with plain-text versions |
+| [Deployment guide](docs/deployment.md) | Quickstart, install, config, facts, `host_scope_cursor`, troubleshooting, and release |
+| [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) | Exact API endpoints, least-privilege IAM roles, and custom role YAML/JSON |
+| [Contributing](CONTRIBUTING.md) | Local `make ci` checks and repo rules |
+
+See also the central [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md) for platform architecture, deployment, and cross-collector guides.
 
 ## Related repos and platform guides
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -104,7 +104,7 @@ func extractBigQueryDataset(ctx ExtractContext) (AttributeExtraction, error) {
 		attrs["kms_key_name"] = kms
 		kmsName := cloudKMSResourceNamePrefix + kms
 		anchors = append(anchors, kmsName)
-		rels = append(rels, bigQueryDatasetEdge(ctx, catalog.RelationshipTypeBigQueryDatasetKMSKey, kmsName, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBigQueryDatasetKMSKey, kmsName, assetTypeKMSCryptoKey))
 	}
 
 	for _, edge := range authorizedResourceEdges(ctx, data.Access) {
@@ -140,7 +140,7 @@ func authorizedResourceEdges(ctx ExtractContext, access []bigQueryDatasetAccessE
 			return
 		}
 		seen[key] = struct{}{}
-		edges = append(edges, bigQueryDatasetEdge(ctx, relType, target, targetType))
+		edges = append(edges, supportedRelationshipEdge(ctx, relType, target, targetType))
 	}
 	for _, entry := range access {
 		if entry.View != nil {
@@ -292,15 +292,4 @@ func datasetEncryptionKMSKeyName(data bigQueryDatasetData) string {
 		return ""
 	}
 	return strings.TrimSpace(data.DefaultEncryptionConfig.KMSKeyName)
-}
-
-func bigQueryDatasetEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

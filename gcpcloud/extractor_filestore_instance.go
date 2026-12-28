@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -84,13 +84,13 @@ func extractFilestoreInstance(ctx ExtractContext) (AttributeExtraction, error) {
 			continue
 		}
 		anchors = append(anchors, networkName)
-		rels = append(rels, filestoreInstanceEdge(ctx, catalog.RelationshipTypeFilestoreInstanceInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeFilestoreInstanceInNetwork, networkName, assetTypeComputeNetwork))
 	}
 
 	if kmsName := cmekKeyFullResourceName(data.KMSKeyName); kmsName != "" {
 		attrs["kms_key_name"] = strings.TrimPrefix(kmsName, cloudKMSResourceNamePrefix)
 		anchors = append(anchors, kmsName)
-		rels = append(rels, filestoreInstanceEdge(ctx, catalog.RelationshipTypeFilestoreInstanceEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeFilestoreInstanceEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
 	}
 
 	return AttributeExtraction{
@@ -148,17 +148,4 @@ func filestoreNetworkFullName(ref, projectID string) string {
 		trimmed = "global/networks/" + trimmed
 	}
 	return computeFullResourceNameFromSelfLink(trimmed, projectID)
-}
-
-// filestoreInstanceEdge builds a supported typed relationship observation
-// rooted at the Filestore instance.
-func filestoreInstanceEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package catalog holds the consolidated GCP collector string constants for
-// issue #6696: CAI asset-type strings, gcp_cloud_relationship relationship
+// Package catalog holds the consolidated GCP collector string constants:
+// CAI asset-type strings, gcp_cloud_relationship relationship
 // types, full-resource-name prefixes, and path markers, grouped by family
 // and consolidated verbatim out of the flat extractor files in the gcpcloud
 // root. Leaf files: gcp_compute_core.go, gcp_compute_lb.go, and

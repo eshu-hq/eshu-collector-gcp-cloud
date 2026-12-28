@@ -12,7 +12,7 @@
 // same IAM bindings it also emits the secrets/IAM mirror (gcp_iam_principal,
 // gcp_iam_trust_policy, gcp_iam_permission_policy) for service-account grantees
 // and ServiceAccount impersonation bindings so the reducer can correlate GCP IAM
-// into the secrets/IAM read models (#2347/#2369). It
+// into the secrets/IAM read models. It
 // never calls Google Cloud APIs, never writes graph truth, and never persists raw
 // IAM policy bodies, DNS record values, environment variable values, secret
 // values, object contents, public or private IP addresses, startup scripts, or
@@ -42,8 +42,8 @@
 // observations, label-backed and opt-in direct/effective tag observations, IAM
 // policy observations, DNS record observations, Cloud Run runtime image-reference
 // observations, collection-warning evidence, and the scoped telemetry contract.
-// Issues #1997/#2644 record the completed security-only smoke; deployed-shape
-// promotion proof remains gated. See docs/public/reference/gcp-cloud-collector-contract.md.
+// Deployed-shape promotion proof remains gated. See
+// docs/public/reference/gcp-cloud-collector-contract.md.
 package gcpcloud
 
 // Provenance: this package was copied from

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -89,19 +89,19 @@ func extractForwardingRule(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if backendName := computeResourceFullName(data.BackendService, "backendServices"); backendName != "" {
 		anchors = append(anchors, backendName)
-		rels = append(rels, forwardingRuleEdge(ctx, catalog.RelationshipTypeForwardingRuleTargetsBackendService, backendName, catalog.AssetTypeComputeBackendService))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeForwardingRuleTargetsBackendService, backendName, catalog.AssetTypeComputeBackendService))
 	}
 	if targetType, relType, targetName := forwardingRuleTargetEdge(data.Target, ctx.ProjectID); targetName != "" {
 		anchors = append(anchors, targetName)
-		rels = append(rels, forwardingRuleEdge(ctx, relType, targetName, targetType))
+		rels = append(rels, supportedRelationshipEdge(ctx, relType, targetName, targetType))
 	}
 	if networkName := computeFullResourceNameFromSelfLink(data.Network, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, forwardingRuleEdge(ctx, catalog.RelationshipTypeForwardingRuleInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeForwardingRuleInNetwork, networkName, assetTypeComputeNetwork))
 	}
 	if subnetName := computeFullResourceNameFromSelfLink(data.Subnetwork, ctx.ProjectID); subnetName != "" {
 		anchors = append(anchors, subnetName)
-		rels = append(rels, forwardingRuleEdge(ctx, catalog.RelationshipTypeForwardingRuleInSubnetwork, subnetName, assetTypeComputeSubnetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeForwardingRuleInSubnetwork, subnetName, assetTypeComputeSubnetwork))
 	}
 
 	return AttributeExtraction{
@@ -192,17 +192,4 @@ func computeResourceFullNameFromSelfLink(ref, segment, sourceProjectID string) s
 		return ""
 	}
 	return name
-}
-
-// forwardingRuleEdge builds a supported typed relationship observation rooted
-// at the forwarding rule.
-func forwardingRuleEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

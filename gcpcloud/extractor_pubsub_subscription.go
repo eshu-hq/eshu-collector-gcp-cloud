@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -73,31 +73,31 @@ func extractPubSubSubscription(ctx ExtractContext) (AttributeExtraction, error) 
 		// always names it), so it is surfaced as an anchor like every other edge
 		// target.
 		anchors = append(anchors, topic)
-		rels = append(rels, pubSubSubscriptionEdge(ctx, catalog.RelationshipTypeSubscriptionSubscribesToTopic, topic, assetTypePubSubTopic))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSubscriptionSubscribesToTopic, topic, assetTypePubSubTopic))
 	}
 	if data.DeadLetterPolicy != nil {
 		if dlt := pubSubTopicRefFullName(data.DeadLetterPolicy.DeadLetterTopic); dlt != "" {
 			anchors = append(anchors, dlt)
-			rels = append(rels, pubSubSubscriptionEdge(ctx, catalog.RelationshipTypeSubscriptionDeadLettersToTopic, dlt, assetTypePubSubTopic))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSubscriptionDeadLettersToTopic, dlt, assetTypePubSubTopic))
 		}
 	}
 	if data.BigQueryConfig != nil {
 		if tbl := pubSubBigQueryConfigTableFullName(data.BigQueryConfig.Table); tbl != "" {
 			anchors = append(anchors, tbl)
-			rels = append(rels, pubSubSubscriptionEdge(ctx, catalog.RelationshipTypeSubscriptionExportsToBigQueryTable, tbl, catalog.AssetTypeBigQueryTable))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSubscriptionExportsToBigQueryTable, tbl, catalog.AssetTypeBigQueryTable))
 		}
 	}
 	if data.BigtableConfig != nil {
 		if tbl := pubSubBigtableConfigTableFullName(data.BigtableConfig.Table); tbl != "" {
 			anchors = append(anchors, tbl)
-			rels = append(rels, pubSubSubscriptionEdge(ctx, catalog.RelationshipTypeSubscriptionExportsToBigtableTable, tbl, catalog.AssetTypeBigtableTable))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSubscriptionExportsToBigtableTable, tbl, catalog.AssetTypeBigtableTable))
 		}
 	}
 	if data.CloudStorageConfig != nil {
 		if bucket := strings.TrimSpace(data.CloudStorageConfig.Bucket); bucket != "" {
 			name := storageBucketResourceNamePrefixFmt + bucket
 			anchors = append(anchors, name)
-			rels = append(rels, pubSubSubscriptionEdge(ctx, catalog.RelationshipTypeSubscriptionExportsToStorageBucket, name, assetTypeStorageBucket))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSubscriptionExportsToStorageBucket, name, assetTypeStorageBucket))
 		}
 	}
 
@@ -231,17 +231,4 @@ func pubSubBigtableConfigTableFullName(tableRef string) string {
 		return trimmed
 	}
 	return catalog.BigtableResourceNamePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// pubSubSubscriptionEdge builds one typed provider relationship observation
-// anchored on the subscription's CAI full resource name.
-func pubSubSubscriptionEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

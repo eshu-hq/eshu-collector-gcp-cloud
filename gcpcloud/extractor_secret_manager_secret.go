@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -74,11 +74,11 @@ func extractSecretManagerSecret(ctx ExtractContext) (AttributeExtraction, error)
 	var rels []RelationshipObservation
 	for _, kmsName := range secretManagerKMSKeyFullNames(data) {
 		anchors = append(anchors, kmsName)
-		rels = append(rels, secretManagerSecretEdge(ctx, catalog.RelationshipTypeSecretEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSecretEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
 	}
 	for _, topicName := range secretManagerTopicFullNames(data) {
 		anchors = append(anchors, topicName)
-		rels = append(rels, secretManagerSecretEdge(ctx, catalog.RelationshipTypeSecretNotifiesTopic, topicName, assetTypePubSubTopic))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSecretNotifiesTopic, topicName, assetTypePubSubTopic))
 	}
 
 	return AttributeExtraction{
@@ -180,15 +180,4 @@ func secretManagerTopicFullNames(data secretManagerSecretData) []string {
 		}
 	}
 	return dedupeNonEmpty(names)
-}
-
-func secretManagerSecretEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

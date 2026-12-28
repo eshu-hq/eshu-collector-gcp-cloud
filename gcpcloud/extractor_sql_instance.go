@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -79,7 +79,7 @@ func extractSQLInstance(ctx ExtractContext) (AttributeExtraction, error) {
 	if data.Settings != nil && data.Settings.IPConfiguration != nil {
 		if networkName := sqlInstancePrivateNetworkFullName(data.Settings.IPConfiguration.PrivateNetwork, ctx.ProjectID); networkName != "" {
 			anchors = append(anchors, networkName)
-			rels = append(rels, sqlInstanceEdge(ctx, catalog.RelationshipTypeSQLInstanceInNetwork, networkName, assetTypeComputeNetwork))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSQLInstanceInNetwork, networkName, assetTypeComputeNetwork))
 		}
 	}
 
@@ -88,14 +88,14 @@ func extractSQLInstance(ctx ExtractContext) (AttributeExtraction, error) {
 			attrs["kms_key_name"] = kms
 			if kmsName := sqlInstanceKMSKeyFullName(kms); kmsName != "" {
 				anchors = append(anchors, kmsName)
-				rels = append(rels, sqlInstanceEdge(ctx, catalog.RelationshipTypeSQLInstanceEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSQLInstanceEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
 			}
 		}
 	}
 
 	if masterName := sqlInstanceReferenceFullName(data.MasterInstanceName, ctx.ProjectID); masterName != "" {
 		anchors = append(anchors, masterName)
-		rels = append(rels, sqlInstanceEdge(ctx, catalog.RelationshipTypeSQLInstanceReplicaOf, masterName, catalog.AssetTypeSQLInstance))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSQLInstanceReplicaOf, masterName, catalog.AssetTypeSQLInstance))
 	}
 
 	replicaCount := 0
@@ -106,7 +106,7 @@ func extractSQLInstance(ctx ExtractContext) (AttributeExtraction, error) {
 		}
 		replicaCount++
 		anchors = append(anchors, replicaName)
-		rels = append(rels, sqlInstanceEdge(ctx, catalog.RelationshipTypeSQLInstanceHasReplica, replicaName, catalog.AssetTypeSQLInstance))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSQLInstanceHasReplica, replicaName, catalog.AssetTypeSQLInstance))
 	}
 	if replicaCount > 0 {
 		attrs["replica_count"] = replicaCount
@@ -254,17 +254,4 @@ func isSQLCryptoKeyBareShape(bareName string) bool {
 		strings.Contains(bareName, "/locations/") &&
 		strings.Contains(bareName, "/keyRings/") &&
 		strings.Contains(bareName, "/cryptoKeys/")
-}
-
-// sqlInstanceEdge builds a supported typed relationship observation rooted at
-// the Cloud SQL instance.
-func sqlInstanceEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

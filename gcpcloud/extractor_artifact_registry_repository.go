@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -47,7 +47,7 @@ func extractArtifactRegistryRepository(ctx ExtractContext) (AttributeExtraction,
 	var rels []RelationshipObservation
 	if kms := dataformKMSKeyFullName(data.KMSKeyName); kms != "" {
 		anchors = append(anchors, kms)
-		rels = append(rels, artifactRegistryRepositoryEdge(ctx, catalog.RelationshipTypeArtifactRepoEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeArtifactRepoEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
 	}
 
 	return AttributeExtraction{
@@ -81,17 +81,4 @@ func artifactRegistryRepositoryAttributes(data artifactRegistryRepositoryData) m
 		attrs["creation_time"] = v
 	}
 	return attrs
-}
-
-// artifactRegistryRepositoryEdge builds one typed provider relationship
-// observation anchored on the repository's CAI full resource name.
-func artifactRegistryRepositoryEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

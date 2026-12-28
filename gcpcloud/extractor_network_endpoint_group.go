@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -127,11 +127,11 @@ func extractNetworkEndpointGroup(ctx ExtractContext) (AttributeExtraction, error
 
 	if networkName := computeFullResourceNameFromSelfLink(data.Network, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, networkEndpointGroupEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupInNetwork, networkName, assetTypeComputeNetwork))
 	}
 	if subnetName := computeFullResourceNameFromSelfLink(data.Subnetwork, ctx.ProjectID); subnetName != "" {
 		anchors = append(anchors, subnetName)
-		rels = append(rels, networkEndpointGroupEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupInSubnetwork, subnetName, assetTypeComputeSubnetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupInSubnetwork, subnetName, assetTypeComputeSubnetwork))
 	}
 
 	serverlessRels, serverlessAnchors := networkEndpointGroupServerlessAttributes(ctx, data, attrs)
@@ -207,7 +207,7 @@ func networkEndpointGroupServerlessAttributes(ctx ExtractContext, data networkEn
 			return nil, nil
 		}
 		return []RelationshipObservation{
-			networkEndpointGroupEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupTargetsServerlessService, serviceName, assetTypeRunService),
+			supportedRelationshipEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupTargetsServerlessService, serviceName, assetTypeRunService),
 		}, []string{serviceName}
 	case data.AppEngine != nil:
 		attrs["serverless_type"] = catalog.NetworkEndpointGroupServerlessAppEngine
@@ -240,7 +240,7 @@ func networkEndpointGroupPSCAttributes(ctx ExtractContext, data networkEndpointG
 	if saName := computeResourceFullNameFromSelfLink(data.PSCTargetService, "serviceAttachments", ctx.ProjectID); saName != "" {
 		attrs["psc_target_service_attachment"] = saName
 		anchors = append(anchors, saName)
-		rels = append(rels, networkEndpointGroupEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupTargetsServiceAttachment, saName, catalog.AssetTypeComputeServiceAttachment))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeNetworkEndpointGroupTargetsServiceAttachment, saName, catalog.AssetTypeComputeServiceAttachment))
 	} else if fp := networkEndpointGroupPSCTargetServiceFingerprint(data.PSCTargetService); fp != "" {
 		attrs["psc_target_service_fingerprint"] = fp
 	}
@@ -287,17 +287,4 @@ func networkEndpointGroupPSCTargetServiceFingerprint(host string) string {
 		return ""
 	}
 	return "sha256:" + stableID("GCPNetworkEndpointGroupPSCTargetServiceHost", map[string]any{"host": normalized})
-}
-
-// networkEndpointGroupEdge builds a supported typed relationship observation
-// rooted at the network endpoint group.
-func networkEndpointGroupEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

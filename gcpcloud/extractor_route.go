@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -54,19 +54,19 @@ func extractRoute(ctx ExtractContext) (AttributeExtraction, error) {
 	var rels []RelationshipObservation
 	if networkName := computeFullResourceNameFromSelfLink(data.Network, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, routeEdge(ctx, catalog.RelationshipTypeRouteInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouteInNetwork, networkName, assetTypeComputeNetwork))
 	}
 	if instanceName := routeNextHopName(data.NextHopInstance, ctx.ProjectID, "instances"); instanceName != "" {
 		anchors = append(anchors, instanceName)
-		rels = append(rels, routeEdge(ctx, catalog.RelationshipTypeRouteNextHopInstance, instanceName, catalog.AssetTypeComputeInstance))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouteNextHopInstance, instanceName, catalog.AssetTypeComputeInstance))
 	}
 	if tunnelName := routeNextHopName(data.NextHopVpnTunnel, ctx.ProjectID, "vpnTunnels"); tunnelName != "" {
 		anchors = append(anchors, tunnelName)
-		rels = append(rels, routeEdge(ctx, catalog.RelationshipTypeRouteNextHopVpnTunnel, tunnelName, catalog.AssetTypeComputeVpnTunnel))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouteNextHopVpnTunnel, tunnelName, catalog.AssetTypeComputeVpnTunnel))
 	}
 	if ilbName := routeNextHopName(data.NextHopIlb, ctx.ProjectID, "forwardingRules"); ilbName != "" {
 		anchors = append(anchors, ilbName)
-		rels = append(rels, routeEdge(ctx, catalog.RelationshipTypeRouteNextHopIlb, ilbName, catalog.AssetTypeComputeForwardingRule))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouteNextHopIlb, ilbName, catalog.AssetTypeComputeForwardingRule))
 	}
 
 	return AttributeExtraction{
@@ -152,16 +152,4 @@ func gatewayLeafName(gatewayRef string) string {
 		leaf = leaf[:slash]
 	}
 	return strings.TrimSpace(leaf)
-}
-
-// routeEdge builds a supported typed relationship observation rooted at the route.
-func routeEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

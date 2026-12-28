@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -55,7 +55,7 @@ func extractBigtableCluster(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if parent := bigtableParentInstanceFullName(ctx.FullResourceName); parent != "" {
 		anchors = append(anchors, parent)
-		rels = append(rels, bigtableClusterEdge(ctx, catalog.RelationshipTypeBigtableClusterInInstance, parent, catalog.AssetTypeBigtableInstance))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBigtableClusterInInstance, parent, catalog.AssetTypeBigtableInstance))
 	}
 
 	if data.EncryptionConfig != nil {
@@ -63,7 +63,7 @@ func extractBigtableCluster(ctx ExtractContext) (AttributeExtraction, error) {
 			if kmsName := bigtableClusterKMSKeyFullName(kms); kmsName != "" {
 				attrs["kms_key_name"] = strings.TrimPrefix(kmsName, cloudKMSResourceNamePrefix)
 				anchors = append(anchors, kmsName)
-				rels = append(rels, bigtableClusterEdge(ctx, catalog.RelationshipTypeBigtableClusterEncryptedByKMS, kmsName, assetTypeKMSCryptoKey))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBigtableClusterEncryptedByKMS, kmsName, assetTypeKMSCryptoKey))
 			}
 		}
 	}
@@ -148,17 +148,4 @@ func bigtableClusterKMSKeyFullName(kmsKeyName string) string {
 		return trimmed
 	}
 	return cloudKMSResourceNamePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// bigtableClusterEdge builds one typed provider relationship observation
-// anchored on the cluster's CAI full resource name.
-func bigtableClusterEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

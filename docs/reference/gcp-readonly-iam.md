@@ -46,9 +46,40 @@ gcloud projects add-iam-policy-binding PROJECT_ID \
 
 ### Optional minimal custom role
 
-Binding the predefined `roles/cloudasset.viewer` role covers all supported `assets.list` `contentType` values without manual permission tracking. If you still want a narrower custom role for Cloud Asset Inventory:
+Binding the predefined `roles/cloudasset.viewer` role covers all supported `assets.list` `contentType` values without manual permission tracking. If you still want a narrower custom role for Cloud Asset Inventory, create one containing only the permissions for your configured `scopes[].content_families`:
 
-- `assets.list` checks one or more of `cloudasset.assets.listResource`, `cloudasset.assets.listIamPolicy`, `cloudasset.assets.listOrgPolicy`, `cloudasset.assets.listAccessPolicy`, and `cloudasset.assets.listOSInventories` depending on the requested `contentType` values configured in `scopes[].content_families`; include the subset matching your enabled families.
+```yaml
+# custom-role-cloudasset.yaml
+title: Eshu Cloud Asset Reader
+description: Minimal read-only Cloud Asset Inventory access for eshu-collector-gcp-cloud.
+stage: GA
+includedPermissions:
+  - cloudasset.assets.listResource
+  - cloudasset.assets.listIamPolicy
+  # Include only if enabled in scopes[].content_families:
+  # - cloudasset.assets.listOrgPolicy
+  # - cloudasset.assets.listAccessPolicy
+  # - cloudasset.assets.listOSInventories
+```
+
+```json
+{
+  "title": "Eshu Cloud Asset Reader",
+  "description": "Minimal read-only Cloud Asset Inventory access for eshu-collector-gcp-cloud.",
+  "stage": "GA",
+  "includedPermissions": [
+    "cloudasset.assets.listResource",
+    "cloudasset.assets.listIamPolicy"
+  ]
+}
+```
+
+```bash
+gcloud iam roles create eshuCloudAssetReader \
+  --project=PROJECT_ID \
+  --file=custom-role-cloudasset.yaml
+```
+
 - When `scopes[].direct_tags_enabled` or `scopes[].effective_tags_enabled` is `true`, bind the predefined `roles/resourcemanager.tagViewer` role rather than maintaining a partial custom-role permission list. Tag lookups pass full resource names (such as a Compute Engine instance) as `parent`, which require `resourcemanager.hierarchyNodes.listTagBindings`/`resourcemanager.hierarchyNodes.listEffectiveTags` plus per-service `<service>.<resource>.listTagBindings`/`listEffectiveTags` permissions bundled by `roles/resourcemanager.tagViewer`.
 
 ## OAuth2 token scope vs. IAM authorization
@@ -65,4 +96,4 @@ In Google Cloud, an OAuth2 token scope does not grant permissions by itself: eff
 
 ---
 
-See [Configuration](configuration.md) for all scope fields and [Troubleshoot](../guides/troubleshoot.md) if a live run reports `403` permission-denied warnings.
+See [Deployment and Configuration](../deployment.md#configuration) for all scope fields and [Troubleshooting](../deployment.md#troubleshooting) if a live run reports `403` permission-denied warnings.

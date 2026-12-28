@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -111,21 +111,21 @@ func extractRouter(ctx ExtractContext) (AttributeExtraction, error) {
 	var rels []RelationshipObservation
 	if networkName := computeFullResourceNameFromSelfLink(data.Network, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, routerEdge(ctx, catalog.RelationshipTypeRouterInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouterInNetwork, networkName, assetTypeComputeNetwork))
 	}
 
 	for _, iface := range data.Interfaces {
 		if tunnelName := computeResourceFullNameFromSelfLink(iface.LinkedVpnTunnel, "vpnTunnels", ctx.ProjectID); tunnelName != "" {
 			anchors = append(anchors, tunnelName)
-			rels = append(rels, routerEdge(ctx, catalog.RelationshipTypeRouterInterfaceLinkedVpnTunnel, tunnelName, catalog.AssetTypeComputeVpnTunnel))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouterInterfaceLinkedVpnTunnel, tunnelName, catalog.AssetTypeComputeVpnTunnel))
 		}
 		if attachmentName := computeResourceFullNameFromSelfLink(iface.LinkedInterconnectAttachment, "interconnectAttachments", ctx.ProjectID); attachmentName != "" {
 			anchors = append(anchors, attachmentName)
-			rels = append(rels, routerEdge(ctx, catalog.RelationshipTypeRouterInterfaceLinkedInterconnectAttachment, attachmentName, catalog.AssetTypeComputeInterconnectAttachment))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouterInterfaceLinkedInterconnectAttachment, attachmentName, catalog.AssetTypeComputeInterconnectAttachment))
 		}
 		if subnetName := computeResourceFullNameFromSelfLink(iface.Subnetwork, "subnetworks", ctx.ProjectID); subnetName != "" {
 			anchors = append(anchors, subnetName)
-			rels = append(rels, routerEdge(ctx, catalog.RelationshipTypeRouterInterfaceSubnetwork, subnetName, assetTypeComputeSubnetwork))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRouterInterfaceSubnetwork, subnetName, assetTypeComputeSubnetwork))
 		}
 	}
 
@@ -223,17 +223,4 @@ func routerNatSummaries(nats []routerNatData) []map[string]any {
 		summaries = append(summaries, summary)
 	}
 	return summaries
-}
-
-// routerEdge builds a supported typed relationship observation rooted at the
-// router.
-func routerEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }
