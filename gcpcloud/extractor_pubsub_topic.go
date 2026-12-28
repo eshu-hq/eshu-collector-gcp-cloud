@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -56,12 +56,12 @@ func extractPubSubTopic(ctx ExtractContext) (AttributeExtraction, error) {
 		// no encryption edge.
 		attrs["customer_managed_encryption"] = true
 		anchors = append(anchors, kmsName)
-		rels = append(rels, pubSubTopicEdge(ctx, catalog.RelationshipTypeTopicEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTopicEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
 	}
 	if data.SchemaSettings != nil {
 		if schemaName := pubSubTopicSchemaFullName(data.SchemaSettings.Schema); schemaName != "" {
 			anchors = append(anchors, schemaName)
-			rels = append(rels, pubSubTopicEdge(ctx, catalog.RelationshipTypeTopicUsesSchema, schemaName, catalog.AssetTypePubSubSchema))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTopicUsesSchema, schemaName, catalog.AssetTypePubSubSchema))
 		}
 	}
 
@@ -120,17 +120,4 @@ func pubSubTopicSchemaFullName(schemaRef string) string {
 		return trimmed
 	}
 	return pubSubResourceNamePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// pubSubTopicEdge builds one typed provider relationship observation anchored on
-// the topic's CAI full resource name.
-func pubSubTopicEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

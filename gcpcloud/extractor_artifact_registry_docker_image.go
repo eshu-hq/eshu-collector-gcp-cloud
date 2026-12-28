@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -53,7 +53,7 @@ func extractArtifactRegistryDockerImage(ctx ExtractContext) (AttributeExtraction
 
 	if repoName := dockerImageRepositoryFullName(ctx.FullResourceName); repoName != "" {
 		anchors = append(anchors, repoName)
-		rels = append(rels, dockerImageEdge(ctx, catalog.RelationshipTypeDockerImageInRepository, repoName, catalog.AssetTypeArtifactRegistryRepository))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDockerImageInRepository, repoName, catalog.AssetTypeArtifactRegistryRepository))
 	}
 	if digest != "" {
 		anchors = append(anchors, digest)
@@ -142,15 +142,4 @@ func dockerImageRepositoryFullName(fullResourceName string) string {
 		return ""
 	}
 	return trimmed[:idx] + catalog.RepositoriesPathMarker + repo
-}
-
-func dockerImageEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

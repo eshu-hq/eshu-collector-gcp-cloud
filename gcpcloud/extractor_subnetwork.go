@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -61,7 +61,7 @@ func extractSubnetwork(ctx ExtractContext) (AttributeExtraction, error) {
 	var rels []RelationshipObservation
 	if networkName := computeNetworkFullName(data.Network); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, subnetworkEdge(ctx, catalog.RelationshipTypeSubnetworkInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSubnetworkInNetwork, networkName, assetTypeComputeNetwork))
 	}
 
 	return AttributeExtraction{
@@ -177,15 +177,4 @@ func cidrPrefixLength(cidr string) (int64, bool) {
 		return 0, false
 	}
 	return prefix, true
-}
-
-func subnetworkEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

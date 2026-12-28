@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -80,7 +80,7 @@ func extractMemcacheInstance(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if networkName := computeFullResourceNameFromSelfLink(data.AuthorizedNetwork, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, memcacheInstanceEdge(ctx, catalog.RelationshipTypeMemcacheInstanceInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeMemcacheInstanceInNetwork, networkName, assetTypeComputeNetwork))
 	}
 
 	return AttributeExtraction{
@@ -135,17 +135,4 @@ func memcacheInstanceAttributes(data memcacheInstanceData) map[string]any {
 		attrs["memcache_node_count"] = n
 	}
 	return attrs
-}
-
-// memcacheInstanceEdge builds a supported typed relationship observation
-// rooted at the Memorystore Memcached instance.
-func memcacheInstanceEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

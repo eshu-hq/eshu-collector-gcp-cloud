@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -100,17 +100,17 @@ func extractInstance(ctx ExtractContext) (AttributeExtraction, error) {
 	for _, disk := range data.Disks {
 		if diskName := computeFullResourceNameFromSelfLink(disk.Source, ctx.ProjectID); diskName != "" {
 			anchors = append(anchors, diskName)
-			rels = append(rels, instanceEdge(ctx, catalog.RelationshipTypeInstanceUsesDisk, diskName, catalog.AssetTypeComputeDisk))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeInstanceUsesDisk, diskName, catalog.AssetTypeComputeDisk))
 		}
 	}
 	for _, ni := range data.NetworkInterfaces {
 		if networkName := computeFullResourceNameFromSelfLink(ni.Network, ctx.ProjectID); networkName != "" {
 			anchors = append(anchors, networkName)
-			rels = append(rels, instanceEdge(ctx, catalog.RelationshipTypeInstanceInNetwork, networkName, assetTypeComputeNetwork))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeInstanceInNetwork, networkName, assetTypeComputeNetwork))
 		}
 		if subnetName := computeFullResourceNameFromSelfLink(ni.Subnetwork, ctx.ProjectID); subnetName != "" {
 			anchors = append(anchors, subnetName)
-			rels = append(rels, instanceEdge(ctx, catalog.RelationshipTypeInstanceInSubnetwork, subnetName, assetTypeComputeSubnetwork))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeInstanceInSubnetwork, subnetName, assetTypeComputeSubnetwork))
 		}
 	}
 	for _, sa := range data.ServiceAccounts {
@@ -273,17 +273,4 @@ func computeMachineTypeName(machineTypeRef string) string {
 		return ""
 	}
 	return trimmed
-}
-
-// instanceEdge builds a supported typed relationship observation rooted at the
-// instance.
-func instanceEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

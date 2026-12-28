@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -100,11 +100,11 @@ func extractCertificateManagerCertificate(ctx ExtractContext) (AttributeExtracti
 				continue
 			}
 			anchors = append(anchors, name)
-			rels = append(rels, certManagerCertificateEdge(ctx, catalog.RelationshipTypeCertManagerCertificateUsesDNSAuthorization, name, catalog.AssetTypeCertificateManagerDNSAuthorization))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeCertManagerCertificateUsesDNSAuthorization, name, catalog.AssetTypeCertificateManagerDNSAuthorization))
 		}
 		if name := certificateManagerFullName(data.Managed.IssuanceConfig, "certificateIssuanceConfigs"); name != "" {
 			anchors = append(anchors, name)
-			rels = append(rels, certManagerCertificateEdge(ctx, catalog.RelationshipTypeCertManagerCertificateUsesIssuanceConfig, name, catalog.AssetTypeCertificateManagerCertificateIssuanceConfig))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeCertManagerCertificateUsesIssuanceConfig, name, catalog.AssetTypeCertificateManagerCertificateIssuanceConfig))
 		}
 	}
 
@@ -114,7 +114,7 @@ func extractCertificateManagerCertificate(ctx ExtractContext) (AttributeExtracti
 			continue
 		}
 		anchors = append(anchors, name)
-		rels = append(rels, certManagerCertificateEdge(ctx, relType, name, targetType))
+		rels = append(rels, supportedRelationshipEdge(ctx, relType, name, targetType))
 	}
 
 	return AttributeExtraction{
@@ -228,17 +228,4 @@ func dedupeCertManagerCertificateRelationships(rels []RelationshipObservation) [
 		deduped = append(deduped, rel)
 	}
 	return deduped
-}
-
-// certManagerCertificateEdge builds a supported typed relationship
-// observation rooted at the certificate.
-func certManagerCertificateEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -67,7 +67,7 @@ func extractFirewall(ctx ExtractContext) (AttributeExtraction, error) {
 	var rels []RelationshipObservation
 	if networkName := computeFullResourceNameFromSelfLink(data.Network, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, firewallEdge(ctx, catalog.RelationshipTypeFirewallAppliesToNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeFirewallAppliesToNetwork, networkName, assetTypeComputeNetwork))
 	}
 	for _, email := range data.TargetServiceAccounts {
 		if digest := GCPServiceAccountEmailDigest(email); digest != "" {
@@ -159,17 +159,4 @@ func rangesOpenToPublic(ranges []string) bool {
 		}
 	}
 	return false
-}
-
-// firewallEdge builds a supported typed relationship observation rooted at the
-// firewall.
-func firewallEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -111,29 +111,29 @@ func extractURLMap(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if name, assetType := urlMapBackendEdge(data.DefaultService, ctx.ProjectID); name != "" {
 		anchors = append(anchors, name)
-		rels = append(rels, urlMapEdge(ctx, catalog.RelationshipTypeURLMapDefaultService, name, assetType))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeURLMapDefaultService, name, assetType))
 	}
 
 	for _, pm := range data.PathMatchers {
 		if name, assetType := urlMapBackendEdge(pm.DefaultService, ctx.ProjectID); name != "" {
 			anchors = append(anchors, name)
-			rels = append(rels, urlMapEdge(ctx, catalog.RelationshipTypeURLMapPathMatcherService, name, assetType))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeURLMapPathMatcherService, name, assetType))
 		}
 		for _, pr := range pm.PathRules {
 			if name, assetType := urlMapBackendEdge(pr.Service, ctx.ProjectID); name != "" {
 				anchors = append(anchors, name)
-				rels = append(rels, urlMapEdge(ctx, catalog.RelationshipTypeURLMapPathRuleService, name, assetType))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeURLMapPathRuleService, name, assetType))
 			}
 		}
 		for _, rr := range pm.RouteRules {
 			if name, assetType := urlMapBackendEdge(rr.Service, ctx.ProjectID); name != "" {
 				anchors = append(anchors, name)
-				rels = append(rels, urlMapEdge(ctx, catalog.RelationshipTypeURLMapRouteRuleService, name, assetType))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeURLMapRouteRuleService, name, assetType))
 			}
 			for _, wbs := range rr.RouteAction.WeightedBackendServices {
 				if name, assetType := urlMapBackendEdge(wbs.BackendService, ctx.ProjectID); name != "" {
 					anchors = append(anchors, name)
-					rels = append(rels, urlMapEdge(ctx, catalog.RelationshipTypeURLMapRouteRuleWeightedService, name, assetType))
+					rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeURLMapRouteRuleWeightedService, name, assetType))
 				}
 			}
 		}
@@ -242,18 +242,5 @@ func urlMapBackendEdge(ref, sourceProjectID string) (fullName, assetType string)
 		return name, catalog.AssetTypeComputeBackendBucket
 	default:
 		return "", ""
-	}
-}
-
-// urlMapEdge builds a supported typed relationship observation rooted at the
-// URL map.
-func urlMapEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
 	}
 }

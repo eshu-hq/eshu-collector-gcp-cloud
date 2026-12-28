@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -52,7 +52,7 @@ func extractFirestoreDatabase(ctx ExtractContext) (AttributeExtraction, error) {
 	if data.CMEKConfig != nil {
 		if kmsName := firestoreKMSKeyFullName(data.CMEKConfig.KMSKeyName); kmsName != "" {
 			anchors = append(anchors, kmsName)
-			rels = append(rels, firestoreDatabaseEdge(ctx, catalog.RelationshipTypeFirestoreEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeFirestoreEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
 		}
 	}
 
@@ -109,17 +109,4 @@ func firestoreKMSKeyFullName(kmsKeyName string) string {
 		return trimmed
 	}
 	return cloudKMSResourceNamePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// firestoreDatabaseEdge builds one typed provider relationship observation
-// anchored on the Firestore database's CAI full resource name.
-func firestoreDatabaseEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -92,7 +92,7 @@ func extractAlloyDBCluster(ctx ExtractContext) (AttributeExtraction, error) {
 	if networkRef := alloyDBClusterNetworkReference(data); networkRef != "" {
 		if networkName := alloyDBClusterNetworkFullName(networkRef, ctx.ProjectID); networkName != "" {
 			anchors = append(anchors, networkName)
-			rels = append(rels, alloyDBClusterEdge(ctx, catalog.RelationshipTypeAlloyDBClusterInNetwork, networkName, assetTypeComputeNetwork))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeAlloyDBClusterInNetwork, networkName, assetTypeComputeNetwork))
 		}
 	}
 
@@ -101,7 +101,7 @@ func extractAlloyDBCluster(ctx ExtractContext) (AttributeExtraction, error) {
 			if kmsName := cmekKeyFullResourceName(kms); kmsName != "" {
 				attrs["kms_key_name"] = kms
 				anchors = append(anchors, kmsName)
-				rels = append(rels, alloyDBClusterEdge(ctx, catalog.RelationshipTypeAlloyDBClusterEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeAlloyDBClusterEncryptedByKMSKey, kmsName, assetTypeKMSCryptoKey))
 			}
 		}
 	}
@@ -227,17 +227,4 @@ func alloyDBClusterAttributes(data alloyDBClusterData) map[string]any {
 		}
 	}
 	return attrs
-}
-
-// alloyDBClusterEdge builds a supported typed relationship observation rooted
-// at the AlloyDB cluster.
-func alloyDBClusterEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

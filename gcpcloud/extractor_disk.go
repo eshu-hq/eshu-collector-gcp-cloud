@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -62,21 +62,21 @@ func extractDisk(ctx ExtractContext) (AttributeExtraction, error) {
 	for _, user := range data.Users {
 		if instanceName := computeResourceFullName(user, "instances"); instanceName != "" {
 			anchors = append(anchors, instanceName)
-			rels = append(rels, diskEdge(ctx, catalog.RelationshipTypeDiskAttachedToInstance, instanceName, catalog.AssetTypeComputeInstance))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDiskAttachedToInstance, instanceName, catalog.AssetTypeComputeInstance))
 		}
 	}
 	if imageName := computeResourceFullName(data.SourceImage, "images"); imageName != "" {
 		anchors = append(anchors, imageName)
-		rels = append(rels, diskEdge(ctx, catalog.RelationshipTypeDiskCreatedFromImage, imageName, catalog.AssetTypeComputeImage))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDiskCreatedFromImage, imageName, catalog.AssetTypeComputeImage))
 	}
 	if snapshotName := computeResourceFullName(data.SourceSnapshot, "snapshots"); snapshotName != "" {
 		anchors = append(anchors, snapshotName)
-		rels = append(rels, diskEdge(ctx, catalog.RelationshipTypeDiskCreatedFromSnapshot, snapshotName, catalog.AssetTypeComputeSnapshot))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDiskCreatedFromSnapshot, snapshotName, catalog.AssetTypeComputeSnapshot))
 	}
 	if data.DiskEncryptionKey != nil {
 		if keyName := kmsCryptoKeyFullName(data.DiskEncryptionKey.KMSKeyName); keyName != "" {
 			anchors = append(anchors, keyName)
-			rels = append(rels, diskEdge(ctx, catalog.RelationshipTypeDiskEncryptedByKey, keyName, assetTypeKMSCryptoKey))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeDiskEncryptedByKey, keyName, assetTypeKMSCryptoKey))
 		}
 	}
 
@@ -233,16 +233,4 @@ func parseFlexibleInt64(raw json.RawMessage) (int64, bool) {
 		return 0, false
 	}
 	return value, true
-}
-
-// diskEdge builds a supported typed relationship observation rooted at the disk.
-func diskEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

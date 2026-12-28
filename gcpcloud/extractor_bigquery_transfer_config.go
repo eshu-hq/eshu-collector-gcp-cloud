@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -52,19 +52,19 @@ func extractBigQueryTransferConfig(ctx ExtractContext) (AttributeExtraction, err
 	var rels []RelationshipObservation
 	if dataset := bigQueryTransferConfigDatasetFullName(ctx, data); dataset != "" {
 		anchors = append(anchors, dataset)
-		rels = append(rels, bigQueryTransferConfigEdge(ctx, catalog.RelationshipTypeTransferConfigWritesToDataset, dataset, catalog.AssetTypeBigQueryDataset))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTransferConfigWritesToDataset, dataset, catalog.AssetTypeBigQueryDataset))
 	}
 	if fp := GCPServiceAccountEmailDigest(transferConfigOwnerEmail(data)); fp != "" {
 		anchors = append(anchors, fp)
 	}
 	if topic := pubSubTopicRefFullName(data.NotificationTopic); topic != "" {
 		anchors = append(anchors, topic)
-		rels = append(rels, bigQueryTransferConfigEdge(ctx, catalog.RelationshipTypeTransferConfigNotifiesTopic, topic, assetTypePubSubTopic))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTransferConfigNotifiesTopic, topic, assetTypePubSubTopic))
 	}
 	if data.EncryptionConfig != nil {
 		if kms := bigQueryTransferConfigKMSKeyFullName(data.EncryptionConfig.KMSKeyName); kms != "" {
 			anchors = append(anchors, kms)
-			rels = append(rels, bigQueryTransferConfigEdge(ctx, catalog.RelationshipTypeTransferConfigEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTransferConfigEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
 		}
 	}
 
@@ -150,17 +150,4 @@ func bigQueryTransferConfigKMSKeyFullName(kmsKeyName string) string {
 		return trimmed
 	}
 	return cloudKMSResourceNamePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// bigQueryTransferConfigEdge builds one typed provider relationship observation
-// anchored on the transfer config's CAI full resource name.
-func bigQueryTransferConfigEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

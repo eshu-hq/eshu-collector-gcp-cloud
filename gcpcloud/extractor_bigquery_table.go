@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -72,18 +72,18 @@ func extractBigQueryTable(ctx ExtractContext) (AttributeExtraction, error) {
 	datasetName := bigQueryDatasetFullName(ctx, data)
 	if datasetName != "" {
 		anchors = append(anchors, datasetName)
-		rels = append(rels, bigQueryTableEdge(ctx, catalog.RelationshipTypeBigQueryTableInDataset, datasetName, catalog.AssetTypeBigQueryDataset))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBigQueryTableInDataset, datasetName, catalog.AssetTypeBigQueryDataset))
 	}
 
 	if kms := encryptionKMSKeyName(data); kms != "" {
 		attrs["kms_key_name"] = kms
 		kmsName := cloudKMSResourceNamePrefix + kms
 		anchors = append(anchors, kmsName)
-		rels = append(rels, bigQueryTableEdge(ctx, catalog.RelationshipTypeBigQueryTableKMSKey, kmsName, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBigQueryTableKMSKey, kmsName, assetTypeKMSCryptoKey))
 	}
 
 	for _, bucketName := range externalBucketNames(data) {
-		rels = append(rels, bigQueryTableEdge(ctx, catalog.RelationshipTypeBigQueryTableExternalSource, bucketName, assetTypeStorageBucket))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBigQueryTableExternalSource, bucketName, assetTypeStorageBucket))
 	}
 
 	return AttributeExtraction{
@@ -178,17 +178,6 @@ func externalBucketNames(data bigQueryTableData) []string {
 		names = append(names, storageBucketResourceNamePrefixFmt+bucket)
 	}
 	return dedupeNonEmpty(names)
-}
-
-func bigQueryTableEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }
 
 func parseInt64String(value string) (int64, bool) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -80,13 +80,13 @@ func extractStorageBucket(ctx ExtractContext) (AttributeExtraction, error) {
 		attrs["kms_key_name"] = kms
 		kmsName := cloudKMSResourceNamePrefix + kms
 		anchors = append(anchors, kmsName)
-		rels = append(rels, storageBucketEdge(ctx, catalog.RelationshipTypeStorageBucketKMSKey, kmsName, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeStorageBucketKMSKey, kmsName, assetTypeKMSCryptoKey))
 	}
 
 	if logBucket := storageBucketLoggingDestination(data); logBucket != "" {
 		target := storageBucketResourceNamePrefixFmt + logBucket
 		anchors = append(anchors, target)
-		rels = append(rels, storageBucketEdge(ctx, catalog.RelationshipTypeStorageBucketLogsToBucket, target, assetTypeStorageBucket))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeStorageBucketLogsToBucket, target, assetTypeStorageBucket))
 	}
 
 	return AttributeExtraction{
@@ -163,17 +163,4 @@ func storageBucketLoggingDestination(data storageBucketData) string {
 		return ""
 	}
 	return strings.TrimSpace(data.Logging.LogBucket)
-}
-
-// storageBucketEdge builds a supported typed relationship observation rooted at
-// the bucket.
-func storageBucketEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

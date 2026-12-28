@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -79,11 +79,11 @@ func extractDataprocCluster(ctx ExtractContext) (AttributeExtraction, error) {
 			region := dataprocRegionFromFullName(ctx.FullResourceName)
 			if net := dataprocNetworkFullName(gce.NetworkURI, ctx.ProjectID); net != "" {
 				anchors = append(anchors, net)
-				rels = append(rels, dataprocClusterEdge(ctx, catalog.RelationshipTypeClusterUsesNetwork, net, assetTypeComputeNetwork))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeClusterUsesNetwork, net, assetTypeComputeNetwork))
 			}
 			if subnet := dataprocSubnetworkFullName(gce.SubnetworkURI, ctx.ProjectID, region); subnet != "" {
 				anchors = append(anchors, subnet)
-				rels = append(rels, dataprocClusterEdge(ctx, catalog.RelationshipTypeClusterUsesSubnetwork, subnet, assetTypeComputeSubnetwork))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeClusterUsesSubnetwork, subnet, assetTypeComputeSubnetwork))
 			}
 			if fp := GCPServiceAccountEmailDigest(gce.ServiceAccount); fp != "" {
 				anchors = append(anchors, fp)
@@ -92,13 +92,13 @@ func extractDataprocCluster(ctx ExtractContext) (AttributeExtraction, error) {
 		if enc := cfg.EncryptionConfig; enc != nil {
 			if kms := dataprocKMSKeyFullName(enc.GcePdKMSKeyName); kms != "" {
 				anchors = append(anchors, kms)
-				rels = append(rels, dataprocClusterEdge(ctx, catalog.RelationshipTypeClusterEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
+				rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeClusterEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
 			}
 		}
 		if bucket := strings.TrimSpace(cfg.ConfigBucket); bucket != "" {
 			name := storageBucketResourceNamePrefixFmt + bucket
 			anchors = append(anchors, name)
-			rels = append(rels, dataprocClusterEdge(ctx, catalog.RelationshipTypeClusterUsesStagingBucket, name, assetTypeStorageBucket))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeClusterUsesStagingBucket, name, assetTypeStorageBucket))
 		}
 	}
 
@@ -221,17 +221,4 @@ func dataprocKMSKeyFullName(kmsKeyName string) string {
 		return trimmed
 	}
 	return cloudKMSResourceNamePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// dataprocClusterEdge builds one typed provider relationship observation anchored
-// on the cluster's CAI full resource name.
-func dataprocClusterEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

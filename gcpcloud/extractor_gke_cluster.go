@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -104,11 +104,11 @@ func extractGKECluster(ctx ExtractContext) (AttributeExtraction, error) {
 	var rels []RelationshipObservation
 	if net := gkeNetworkFullName(data.Network, ctx.ProjectID); net != "" {
 		anchors = append(anchors, net)
-		rels = append(rels, gkeClusterEdge(ctx, catalog.RelationshipTypeGKEClusterUsesNetwork, net, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeGKEClusterUsesNetwork, net, assetTypeComputeNetwork))
 	}
 	if subnet := gkeSubnetworkFullName(data.Subnetwork, ctx.ProjectID, data.Location); subnet != "" {
 		anchors = append(anchors, subnet)
-		rels = append(rels, gkeClusterEdge(ctx, catalog.RelationshipTypeGKEClusterUsesSubnetwork, subnet, assetTypeComputeSubnetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeGKEClusterUsesSubnetwork, subnet, assetTypeComputeSubnetwork))
 	}
 	if pools, poolAnchors := gkeNodePoolsAttribute(data.NodePools); len(pools) > 0 {
 		attrs["node_pools"] = pools
@@ -293,17 +293,4 @@ func gkeRegionFromLocation(location string) string {
 		}
 	}
 	return trimmed
-}
-
-// gkeClusterEdge builds one typed provider relationship observation anchored
-// on the cluster's CAI full resource name.
-func gkeClusterEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

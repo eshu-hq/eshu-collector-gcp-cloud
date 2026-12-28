@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -88,10 +88,10 @@ func extractSecretVersion(ctx ExtractContext) (AttributeExtraction, error) {
 
 	var rels []RelationshipObservation
 	if parent := parentSecretFullName(ctx.FullResourceName); parent != "" {
-		rels = append(rels, secretVersionEdge(ctx, catalog.RelationshipTypeSecretVersionOfSecret, parent, secretManagerSecretAssetType))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSecretVersionOfSecret, parent, secretManagerSecretAssetType))
 	}
 	for _, keyVersion := range keyVersions {
-		rels = append(rels, secretVersionEdge(ctx, catalog.RelationshipTypeSecretVersionEncryptedByKMSKeyVersion, keyVersion, catalog.AssetTypeKMSCryptoKeyVersion))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeSecretVersionEncryptedByKMSKeyVersion, keyVersion, catalog.AssetTypeKMSCryptoKeyVersion))
 	}
 
 	return AttributeExtraction{
@@ -174,15 +174,4 @@ func parentSecretFullName(versionFullName string) string {
 		return ""
 	}
 	return trimmed[:index]
-}
-
-func secretVersionEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

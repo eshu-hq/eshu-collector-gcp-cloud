@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -59,11 +59,11 @@ func extractAddress(ctx ExtractContext) (AttributeExtraction, error) {
 	var rels []RelationshipObservation
 	if networkName := computeFullResourceNameFromSelfLink(data.Network, ctx.ProjectID); networkName != "" {
 		anchors = append(anchors, networkName)
-		rels = append(rels, addressEdge(ctx, catalog.RelationshipTypeAddressInNetwork, networkName, assetTypeComputeNetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeAddressInNetwork, networkName, assetTypeComputeNetwork))
 	}
 	if subnetName := computeFullResourceNameFromSelfLink(data.Subnetwork, ctx.ProjectID); subnetName != "" {
 		anchors = append(anchors, subnetName)
-		rels = append(rels, addressEdge(ctx, catalog.RelationshipTypeAddressInSubnetwork, subnetName, assetTypeComputeSubnetwork))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeAddressInSubnetwork, subnetName, assetTypeComputeSubnetwork))
 	}
 	// Deduplicate users by resolved resource name so a duplicated users[] entry
 	// does not over-count user_count relative to the distinct used-by edges.
@@ -75,7 +75,7 @@ func extractAddress(ctx ExtractContext) (AttributeExtraction, error) {
 			}
 			seenUsers[frName] = true
 			anchors = append(anchors, frName)
-			rels = append(rels, addressEdge(ctx, catalog.RelationshipTypeAddressUsedByForwardingRule, frName, catalog.AssetTypeComputeForwardingRule))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeAddressUsedByForwardingRule, frName, catalog.AssetTypeComputeForwardingRule))
 			continue
 		}
 		if instanceName := computeResourceFullName(user, "instances"); instanceName != "" {
@@ -84,7 +84,7 @@ func extractAddress(ctx ExtractContext) (AttributeExtraction, error) {
 			}
 			seenUsers[instanceName] = true
 			anchors = append(anchors, instanceName)
-			rels = append(rels, addressEdge(ctx, catalog.RelationshipTypeAddressUsedByInstance, instanceName, catalog.AssetTypeComputeInstance))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeAddressUsedByInstance, instanceName, catalog.AssetTypeComputeInstance))
 		}
 	}
 	if n := len(seenUsers); n > 0 {
@@ -124,17 +124,4 @@ func addressAttributes(data addressData) map[string]any {
 		attrs["creation_time"] = v
 	}
 	return attrs
-}
-
-// addressEdge builds a supported typed relationship observation rooted at the
-// address.
-func addressEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -58,7 +58,7 @@ func extractDataformRepository(ctx ExtractContext) (AttributeExtraction, error) 
 	}
 	if kms := dataformKMSKeyFullName(data.KMSKeyName); kms != "" {
 		anchors = append(anchors, kms)
-		rels = append(rels, dataformRepositoryEdge(ctx, catalog.RelationshipTypeRepositoryEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeRepositoryEncryptedByKMSKey, kms, assetTypeKMSCryptoKey))
 	}
 
 	return AttributeExtraction{
@@ -138,17 +138,4 @@ func dataformKMSKeyFullName(kmsKeyName string) string {
 	// resource name (Dataform reports it without one); the // form is already
 	// handled above so the prefix is never doubled.
 	return cloudKMSResourceNamePrefix + strings.TrimPrefix(trimmed, "/")
-}
-
-// dataformRepositoryEdge builds one typed provider relationship observation
-// anchored on the repository's CAI full resource name.
-func dataformRepositoryEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -73,7 +73,7 @@ func extractCloudBuild(ctx ExtractContext) (AttributeExtraction, error) {
 	anchors = append(anchors, digests...)
 	if trigger := cloudBuildTriggerFullName(ctx.FullResourceName, data.BuildTriggerID); trigger != "" {
 		anchors = append(anchors, trigger)
-		rels = append(rels, cloudBuildEdge(ctx, catalog.RelationshipTypeBuildTriggeredBy, trigger, catalog.AssetTypeCloudBuildTrigger))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBuildTriggeredBy, trigger, catalog.AssetTypeCloudBuildTrigger))
 	}
 	if data.Source.RepoSource != nil {
 		// repoSource.projectId is optional and defaults to the build's own
@@ -84,14 +84,14 @@ func extractCloudBuild(ctx ExtractContext) (AttributeExtraction, error) {
 		}
 		if repo := cloudBuildSourceRepoFullName(repoProject, data.Source.RepoSource.RepoName); repo != "" {
 			anchors = append(anchors, repo)
-			rels = append(rels, cloudBuildEdge(ctx, catalog.RelationshipTypeBuildSourceRepo, repo, catalog.AssetTypeSourceRepo))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBuildSourceRepo, repo, catalog.AssetTypeSourceRepo))
 		}
 	}
 	if data.Source.StorageSource != nil {
 		if bucket := strings.TrimSpace(data.Source.StorageSource.Bucket); bucket != "" {
 			full := storageBucketResourceNamePrefixFmt + bucket
 			anchors = append(anchors, full)
-			rels = append(rels, cloudBuildEdge(ctx, catalog.RelationshipTypeBuildSourceBucket, full, assetTypeStorageBucket))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeBuildSourceBucket, full, assetTypeStorageBucket))
 		}
 	}
 
@@ -226,15 +226,4 @@ func cloudBuildSourceRepoFullName(projectID, repoName string) string {
 		return ""
 	}
 	return catalog.SourceRepoResourceNamePrefix + "projects/" + project + "/repos/" + repo
-}
-
-func cloudBuildEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

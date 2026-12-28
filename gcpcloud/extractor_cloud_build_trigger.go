@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -109,7 +109,7 @@ func extractCloudBuildTrigger(ctx ExtractContext) (AttributeExtraction, error) {
 		}
 		if repo := cloudBuildSourceRepoFullName(repoProject, data.TriggerTemplate.RepoName); repo != "" {
 			anchors = append(anchors, repo)
-			rels = append(rels, cloudBuildEdge(ctx, catalog.RelationshipTypeTriggerSourceRepo, repo, catalog.AssetTypeSourceRepo))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTriggerSourceRepo, repo, catalog.AssetTypeSourceRepo))
 		}
 	}
 	// sourceToBuild is the build-source reference for a trigger that does not
@@ -120,7 +120,7 @@ func extractCloudBuildTrigger(ctx ExtractContext) (AttributeExtraction, error) {
 	if data.SourceToBuild != nil {
 		if link := developerConnectGitRepositoryLinkFullName(data.SourceToBuild.Repository); link != "" {
 			anchors = append(anchors, link)
-			rels = append(rels, cloudBuildEdge(ctx, catalog.RelationshipTypeTriggerSourceRepositoryLink, link, catalog.AssetTypeDeveloperConnectGitRepositoryLink))
+			rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTriggerSourceRepositoryLink, link, catalog.AssetTypeDeveloperConnectGitRepositoryLink))
 		}
 	}
 

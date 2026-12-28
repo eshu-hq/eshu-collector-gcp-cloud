@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package gcpcloud //nolint:dirgate // #6696 wave-1: flat extractor moves to extractor/<group> in a later slice
+package gcpcloud
 
 import (
 	"encoding/json"
@@ -79,13 +79,13 @@ func extractTargetHTTPSProxy(ctx ExtractContext) (AttributeExtraction, error) {
 
 	if urlMapName := computeResourceFullNameFromSelfLink(data.URLMap, "urlMaps", ctx.ProjectID); urlMapName != "" {
 		anchors = append(anchors, urlMapName)
-		rels = append(rels, targetHTTPSProxyEdge(ctx, catalog.RelationshipTypeTargetHTTPSProxyUsesURLMap, urlMapName, catalog.AssetTypeComputeUrlMap))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTargetHTTPSProxyUsesURLMap, urlMapName, catalog.AssetTypeComputeUrlMap))
 	}
 
 	// Serving-certificate precedence: certificateMap wins over sslCertificates.
 	if mapName := certificateManagerFullName(data.CertificateMap, "certificateMaps"); mapName != "" {
 		anchors = append(anchors, mapName)
-		rels = append(rels, targetHTTPSProxyEdge(ctx, catalog.RelationshipTypeTargetHTTPSProxyUsesCertificateMap, mapName, catalog.AssetTypeCertificateManagerCertificateMap))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTargetHTTPSProxyUsesCertificateMap, mapName, catalog.AssetTypeCertificateManagerCertificateMap))
 	} else {
 		for _, cert := range data.SSLCertificates {
 			certName, certType := resolveTargetHTTPSProxyCertificate(cert, ctx.ProjectID)
@@ -93,13 +93,13 @@ func extractTargetHTTPSProxy(ctx ExtractContext) (AttributeExtraction, error) {
 				continue
 			}
 			anchors = append(anchors, certName)
-			rels = append(rels, targetHTTPSProxyEdge(ctx, targetHTTPSProxyCertificateRelationship(certType), certName, certType))
+			rels = append(rels, supportedRelationshipEdge(ctx, targetHTTPSProxyCertificateRelationship(certType), certName, certType))
 		}
 	}
 
 	if policyName := computeResourceFullNameFromSelfLink(data.SSLPolicy, "sslPolicies", ctx.ProjectID); policyName != "" {
 		anchors = append(anchors, policyName)
-		rels = append(rels, targetHTTPSProxyEdge(ctx, catalog.RelationshipTypeTargetHTTPSProxyUsesSSLPolicy, policyName, catalog.AssetTypeComputeSSLPolicy))
+		rels = append(rels, supportedRelationshipEdge(ctx, catalog.RelationshipTypeTargetHTTPSProxyUsesSSLPolicy, policyName, catalog.AssetTypeComputeSSLPolicy))
 	}
 
 	return AttributeExtraction{
@@ -203,17 +203,4 @@ func dedupeTargetHTTPSProxyRelationships(rels []RelationshipObservation) []Relat
 		deduped = append(deduped, rel)
 	}
 	return deduped
-}
-
-// targetHTTPSProxyEdge builds a supported typed relationship observation
-// rooted at the target HTTPS proxy.
-func targetHTTPSProxyEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
-	return RelationshipObservation{
-		SourceFullResourceName: ctx.FullResourceName,
-		SourceAssetType:        ctx.AssetType,
-		RelationshipType:       relationshipType,
-		TargetFullResourceName: targetName,
-		TargetAssetType:        targetType,
-		SupportState:           RelationshipSupportSupported,
-	}
 }

@@ -96,6 +96,19 @@ func NewCloudRelationshipEnvelope(obs RelationshipObservation) (Envelope, error)
 	), nil
 }
 
+// supportedRelationshipEdge builds a RelationshipObservation anchored on ctx
+// with RelationshipSupportSupported.
+func supportedRelationshipEdge(ctx ExtractContext, relationshipType, targetName, targetType string) RelationshipObservation {
+	return RelationshipObservation{
+		SourceFullResourceName: ctx.FullResourceName,
+		SourceAssetType:        ctx.AssetType,
+		RelationshipType:       relationshipType,
+		TargetFullResourceName: targetName,
+		TargetAssetType:        targetType,
+		SupportState:           RelationshipSupportSupported,
+	}
+}
+
 // normalizeRelationshipSupportState defaults a blank state to supported and
 // rejects any value outside the bounded set so a fabricated state never reaches
 // durable facts.
