@@ -96,4 +96,4 @@ In Google Cloud, an OAuth2 token scope does not grant permissions by itself: eff
 
 ---
 
-See [Deployment and Configuration](../deployment.md#configuration) for all scope fields and [Troubleshooting](../deployment.md#troubleshooting) if a live run reports `403` permission-denied warnings.
+See [Deployment and Configuration](../deployment.md#configuration) for all scope fields and [Troubleshooting](../deployment.md#operations-budget-and-troubleshooting) if a live run reports `403` permission-denied warnings.
