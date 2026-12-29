@@ -37,10 +37,11 @@ const (
 )
 
 type sdkRequest struct {
-	ProtocolVersion string         `json:"protocol_version"`
-	Claim           sdk.Claim      `json:"claim"`
-	Contract        sdk.Contract   `json:"contract"`
-	Config          map[string]any `json:"config,omitempty"`
+	ProtocolVersion string            `json:"protocol_version"`
+	Claim           sdk.Claim         `json:"claim"`
+	Contract        sdk.Contract      `json:"contract"`
+	Config          map[string]any    `json:"config,omitempty"`
+	TraceContext    *sdk.TraceContext `json:"trace_context,omitempty"`
 	// No continuation field: the pinned SDK pair speaks v1alpha1 only and
 	// this satellite emits single-shot results, so a resumed-page cursor
 	// has no meaning here. With DisallowUnknownFields below, a host that
@@ -103,19 +104,27 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	var outcomeDigest string
 	var err error
 	var plan stdioPlan
+	var tel *claimTelemetry
 	if *sdkStdio {
 		plan, err = parseSDKStdio(stdin)
 		if err == nil {
 			limits = plan.limits
+			tel, err = bootstrapClaimTelemetry(context.Background(), sdk.Request{TraceContext: plan.traceContext}, stderr)
+		}
+		if err == nil {
 			result, outcomeDigest, err = runCollectWithTimeout(func() (sdk.Result, string, error) {
-				return collectStdioPlan(plan, *parentScopeKind, *parentScopeID)
+				return collectStdioPlan(plan, *parentScopeKind, *parentScopeID, tel)
 			}, limits)
 		}
 	} else {
-		result, outcomeDigest, err = runCollectWithTimeout(func() (sdk.Result, string, error) {
-			return collectFileClaim(*inputPath, *parentScopeKind, *parentScopeID, *sourceURI, *previousDigest, demoClaim(), limits)
-		}, limits)
+		tel, err = bootstrapClaimTelemetry(context.Background(), sdk.Request{}, stderr)
+		if err == nil {
+			result, outcomeDigest, err = runCollectWithTimeout(func() (sdk.Result, string, error) {
+				return collectFileClaim(*inputPath, *parentScopeKind, *parentScopeID, *sourceURI, *previousDigest, demoClaim(), limits, tel)
+			}, limits)
+		}
 	}
+	defer tel.shutdown()
 	monitor.SetResource(limits)
 	if err != nil {
 		monitor.ObserveFailure(stdio.FirstLine(err.Error()))
@@ -142,6 +151,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	}
 	snapshot, resource := monitor.Snapshot()
 	logHealth(stderr, snapshot, resource)
+	tel.attach(&result)
 	return scopecursor.Encode(stdout, result, cursorUpdate)
 }
 
@@ -166,7 +176,9 @@ func validParentScopeKind(kind string) bool {
 // drains it through the gcpruntime Source, enforces the emission bounds,
 // converts the snapshot to the SDK wire form, and applies unchanged
 // detection against the previous digest.
-func collectFileClaim(inputPath, parentScopeKind, parentScopeID, sourceURI, previousDigest string, claim sdk.Claim, limits ResourceUse) (sdk.Result, string, error) {
+func collectFileClaim(inputPath, parentScopeKind, parentScopeID, sourceURI, previousDigest string, claim sdk.Claim, limits ResourceUse, tel *claimTelemetry) (sdk.Result, string, error) {
+	ctx, endSpan := tel.startSpan(tel.context(), "gcp_cloud.collect")
+	defer endSpan()
 	observedAt := time.Now().UTC()
 	if strings.TrimSpace(sourceURI) == "" {
 		return sdk.Result{}, "", fmt.Errorf("source URI must not be blank")
@@ -214,8 +226,12 @@ func collectFileClaim(inputPath, parentScopeKind, parentScopeID, sourceURI, prev
 		Config:       config,
 		Provider:     gcpruntime.NewFixturePageProvider(map[string][]gcpcloud.AssetsListPage{resolved.ScopeID: {page}}),
 		RedactionKey: key,
+		Metrics:      tel.sourceMetrics(),
+		Logger:       tel.logger(),
 	}
-	snapshot, ok, err := source.Next(context.Background())
+	scanCtx, endScan := tel.startSpan(ctx, "gcp_cloud.scope_scan")
+	snapshot, ok, err := source.Next(scanCtx)
+	endScan()
 	if err != nil {
 		return sdk.Result{}, "", err
 	}
@@ -276,18 +292,6 @@ func collectSnapshotResult(claim sdk.Claim, snapshot gcpruntime.CollectedSnapsho
 // the named environment reference on the live path instead.
 func smokeRedactionKey() (redact.Key, error) {
 	return redact.NewKey([]byte("gcp-collector-smoke-fixture-key"))
-}
-
-func terminalResult(claim sdk.Claim, observedAt time.Time, failureClass string) sdk.Result {
-	return sdk.Result{
-		ProtocolVersion: sdk.ProtocolVersionV1Alpha1,
-		State:           sdk.ResultTerminal,
-		Claim:           claim,
-		Generation:      sdk.Generation{ID: claim.GenerationID, ObservedAt: observedAt},
-		Statuses: []sdk.Status{{
-			Class: sdk.StatusFailure, FailureClass: failureClass,
-		}},
-	}
 }
 
 // checkSourceURI rejects source URIs that embed credentials or are not
@@ -375,6 +379,9 @@ type stdioPlan struct {
 	// cursor is the host-injected scope cursor, stripped from the config
 	// before any other key is read.
 	cursor hostCursor
+	// traceContext carries the host W3C traceparent/tracestate for
+	// BootstrapCollector; nil falls back to the process environment.
+	traceContext *sdk.TraceContext
 }
 
 // parseSDKStdio decodes and validates one collector SDK host request. It
@@ -399,6 +406,7 @@ func parseSDKStdio(stdin io.Reader) (stdioPlan, error) {
 	// legacy path runs exactly as before.
 	cursor, config := extractHostCursor(request.Config)
 	plan.cursor = cursor
+	plan.traceContext = request.TraceContext
 	request.Config = config
 	// source.input selects the offline file mode; its absence selects the
 	// config-driven live mode. A present-but-empty input behaves as absent
@@ -457,27 +465,9 @@ func parseSDKStdio(stdin io.Reader) (stdioPlan, error) {
 // collectStdioPlan runs the file read and collection for a parsed request
 // under the caller's wall-time bound. Live-mode plans run the live claim
 // path instead.
-func collectStdioPlan(plan stdioPlan, parentScopeKind, parentScopeID string) (sdk.Result, string, error) {
+func collectStdioPlan(plan stdioPlan, parentScopeKind, parentScopeID string, tel *claimTelemetry) (sdk.Result, string, error) {
 	if plan.liveMode {
-		return collectLivePlan(plan)
+		return collectLivePlanWithTelemetry(plan, os.LookupEnv, tel)
 	}
-	return collectFileClaim(plan.inputPath, parentScopeKind, parentScopeID, plan.sourceURI, plan.previousDigest, plan.claim, plan.limits)
-}
-
-func demoClaim() sdk.Claim {
-	now := time.Now().UTC()
-	return sdk.Claim{
-		ComponentID:   "collector-gcp-cloud",
-		InstanceID:    "gcp-cloud-primary",
-		CollectorKind: "gcp",
-		SourceSystem:  "gcp",
-		Scope:         sdk.Scope{ID: "component:gcp-cloud-primary", Kind: "component"},
-		SourceRunID:   "run-1",
-		GenerationID:  "generation-1",
-		WorkItemID:    "work-1",
-		FencingToken:  "1",
-		Attempt:       1,
-		Deadline:      now.Add(time.Hour),
-		ConfigHandle:  "component-config:gcp-cloud",
-	}
+	return collectFileClaim(plan.inputPath, parentScopeKind, parentScopeID, plan.sourceURI, plan.previousDigest, plan.claim, plan.limits, tel)
 }

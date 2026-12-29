@@ -200,6 +200,12 @@ func collectLivePlan(plan stdioPlan) (sdk.Result, string, error) {
 }
 
 func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool)) (sdk.Result, string, error) {
+	return collectLivePlanWithTelemetry(plan, lookup, nil)
+}
+
+func collectLivePlanWithTelemetry(plan stdioPlan, lookup func(string) (string, bool), tel *claimTelemetry) (sdk.Result, string, error) {
+	ctx, endSpan := tel.startSpan(tel.context(), "gcp_cloud.collect")
+	defer endSpan()
 	key, err := resolveLiveRedactionKey(plan.live.RedactionKeyEnv, lookup)
 	if err != nil {
 		return sdk.Result{}, "", err
@@ -231,7 +237,7 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 	for id := range quotaProjects {
 		quotaProjectID = id
 	}
-	client, err := gcpruntime.NewADCLiveClient(context.Background(), credentialRef, quotaProjectID)
+	client, err := gcpruntime.NewADCLiveClient(ctx, credentialRef, quotaProjectID)
 	if err != nil {
 		return terminalResult(plan.claim, observedAt, "live-credential-unavailable"), "", nil
 	}
@@ -251,6 +257,8 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 		// no records still counts, so empty-page loops stay bounded).
 		MaxBytesPerScope: int64(plan.live.Limits.MaxPageBytes),
 		MaxPagesPerScope: plan.live.Limits.MaxRecordsPerClaim,
+		Metrics:          tel.sourceMetrics(),
+		Logger:           tel.logger(),
 	}
 	// The host validates the returned generation against the claim it
 	// issued: an unbound drain echoes a derived digest and fails every run
@@ -260,7 +268,7 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 	if err := source.BindClaim(plan.claim); err != nil {
 		return sdk.Result{}, "", err
 	}
-	merged, terminalReason, err := drainLiveSnapshots(context.Background(), source, plan.live.Limits)
+	merged, terminalReason, err := drainLiveSnapshots(ctx, source, plan.live.Limits)
 	if err != nil {
 		return sdk.Result{}, "", err
 	}
@@ -281,7 +289,9 @@ func drainLiveSnapshots(ctx context.Context, source *gcpruntime.Source, limits R
 	partial := false
 drain:
 	for {
-		snapshot, ok, err := source.Next(ctx)
+		scanCtx, endScan := telemetryFromContext(ctx).startSpan(ctx, "gcp_cloud.scope_scan")
+		snapshot, ok, err := source.Next(scanCtx)
+		endScan()
 		if err != nil {
 			return gcpruntime.CollectedSnapshot{}, "", err
 		}

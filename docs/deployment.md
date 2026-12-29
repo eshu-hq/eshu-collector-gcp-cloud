@@ -55,7 +55,10 @@ Local flags mirror the fixture and limit fields: `--input`, `--source-uri`,
 `--max-page-bytes`.
 
 See [GCP read-only IAM](reference/gcp-readonly-iam.md) for least-privilege
-roles, custom role YAML/JSON, and OAuth2 scope vs. IAM boundaries.
+roles, custom role YAML/JSON, and OAuth2 scope vs. IAM boundaries. See
+[Telemetry](reference/telemetry.md) for the `eshu_dp_gcp_cloud_*` metrics
+in `Result.Telemetry`, OTLP spans, W3C propagation, and the stderr log
+schema.
 
 ## Protocol and scope cursor (`host_scope_cursor`)
 
