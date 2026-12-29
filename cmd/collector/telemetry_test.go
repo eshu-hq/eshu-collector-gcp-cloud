@@ -7,11 +7,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
+	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/oauth2"
 )
 
 const (
@@ -182,4 +190,217 @@ func scopeLogLine(t *testing.T, stderr string) map[string]any {
 	}
 	t.Fatalf("stderr missing scope collected log:\n%s", stderr)
 	return nil
+}
+
+// TestLiveClaimSpansAndTelemetry exercises the live claim path end to end
+// against a fake CAI/Resource Manager server with a bootstrapped claim
+// telemetry: span hierarchy and W3C parentage via SpanRecorder (read
+// before shutdown — an InMemoryExporter would clear on Shutdown), all
+// eight eshu_dp_gcp_cloud_* metrics in Result.Telemetry including the
+// production-wired api_calls counter, and the canonical scope log joined
+// to the host trace. Not parallel: it substitutes newADCLiveClient.
+func TestLiveClaimSpansAndTelemetry(t *testing.T) {
+	page1, err := os.ReadFile("../../gcpruntime/testdata/assets_list_page1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page2, err := os.ReadFile("../../gcpruntime/testdata/assets_list_page2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/projects/my-project/assets", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("pageToken") == "" {
+			_, _ = w.Write(page1)
+			return
+		}
+		_, _ = w.Write(page2)
+	})
+	mux.HandleFunc("/v3/tagBindings", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	original := newADCLiveClient
+	newADCLiveClient = func(_ context.Context, credentialRef, _ string) (gcpruntime.LiveClient, error) {
+		return gcpruntime.LiveClient{
+			CredentialRef:           credentialRef,
+			TokenSource:             oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test-token", TokenType: "Bearer"}),
+			HTTPClient:              server.Client(),
+			Endpoint:                server.URL,
+			ResourceManagerEndpoint: server.URL,
+			MaxAttempts:             1,
+		}, nil
+	}
+	defer func() { newADCLiveClient = original }()
+
+	config := hostActivationConfig()
+	config["scopes"] = []any{map[string]any{
+		"parent_scope_kind":   "project",
+		"parent_scope_id":     "my-project",
+		"credential_ref":      "gcp-readonly-sa",
+		"direct_tags_enabled": true,
+	}}
+	stdin := hostActivationRequest(config)
+	plan, err := parseSDKStdio(&stdin)
+	if err != nil {
+		t.Fatalf("parseSDKStdio: %v", err)
+	}
+
+	var stderr bytes.Buffer
+	tel, err := bootstrapClaimTelemetry(context.Background(),
+		sdk.Request{TraceContext: &sdk.TraceContext{Traceparent: testTraceparent}}, &stderr)
+	if err != nil {
+		t.Fatalf("bootstrapClaimTelemetry: %v", err)
+	}
+	defer tel.shutdown()
+	recorder := tracetest.NewSpanRecorder()
+	tel.rt.TracerProvider.RegisterSpanProcessor(recorder)
+
+	collectCtx, cancel := context.WithTimeout(tel.context(), 30*time.Second)
+	defer cancel()
+	lookup := func(string) (string, bool) { return "material", true }
+	result, _, err := collectLivePlanWithTelemetry(collectCtx, plan, lookup, tel)
+	if err != nil {
+		t.Fatalf("collectLivePlanWithTelemetry: %v", err)
+	}
+	if result.State == sdk.ResultTerminal || len(result.Facts) == 0 {
+		t.Fatalf("live result state=%q facts=%d, want collected evidence", result.State, len(result.Facts))
+	}
+
+	// Spans: exactly one collect root joined to the host trace and one
+	// scope_scan child for the single scope.
+	ended := recorder.Ended()
+	collectSpanID := ""
+	for _, span := range ended {
+		if span.Name() == "gcp_cloud.collect" {
+			collectSpanID = span.SpanContext().SpanID().String()
+			if got := span.SpanContext().TraceID().String(); got != testTraceID {
+				t.Fatalf("collect trace_id = %q, want host trace %q", got, testTraceID)
+			}
+			if got := span.Parent().SpanID().String(); got != "00f067aa0ba902b7" {
+				t.Fatalf("collect parent span_id = %q, want host parent 00f067aa0ba902b7", got)
+			}
+		}
+	}
+	collects, scans := 0, 0
+	for _, span := range ended {
+		switch span.Name() {
+		case "gcp_cloud.collect":
+			collects++
+		case "gcp_cloud.scope_scan":
+			scans++
+			if got := span.SpanContext().TraceID().String(); got != testTraceID {
+				t.Fatalf("scope_scan trace_id = %q, want %q", got, testTraceID)
+			}
+			if got := span.Parent().SpanID().String(); got != collectSpanID {
+				t.Fatalf("scope_scan parent = %q, want collect span %q", got, collectSpanID)
+			}
+		default:
+			t.Fatalf("unexpected span %q", span.Name())
+		}
+	}
+	if collects != 1 || scans != 1 {
+		t.Fatalf("spans collect=%d scope_scan=%d, want 1 and 1", collects, scans)
+	}
+
+	// All eight metrics round-trip into Result.Telemetry.
+	tel.attach(&result)
+	if result.Telemetry == nil {
+		t.Fatal("Result.Telemetry = nil after live claim")
+	}
+	names := map[string]bool{}
+	apiOK, apiTagDenied := 0.0, false
+	for _, counter := range result.Telemetry.Counters {
+		names[counter.Name] = true
+		if counter.Name == "eshu_dp_gcp_cloud_api_calls_total" {
+			if counter.Labels["operation"] == "assets.list" && counter.Labels["status_class"] == "ok" {
+				apiOK += counter.Value
+			}
+			if counter.Labels["operation"] == "tagBindings.list" && counter.Labels["status_class"] == "4xx" {
+				apiTagDenied = true
+			}
+		}
+	}
+	for _, want := range []string{
+		"eshu_dp_gcp_cloud_claims_total",
+		"eshu_dp_gcp_cloud_api_calls_total",
+		"eshu_dp_gcp_cloud_pages_total",
+		"eshu_dp_gcp_cloud_page_token_resumes_total",
+		"eshu_dp_gcp_cloud_facts_emitted_total",
+		"eshu_dp_gcp_cloud_warnings_total",
+		"eshu_dp_gcp_cloud_attribute_extractions_total",
+	} {
+		if !names[want] {
+			t.Fatalf("live telemetry missing %q, got %v", want, names)
+		}
+	}
+	if apiOK != 2 {
+		t.Fatalf("assets.list ok api calls = %v, want 2 (two pages)", apiOK)
+	}
+	if !apiTagDenied {
+		t.Fatal("live telemetry missing tagBindings.list 4xx api call")
+	}
+	foundHistogram := false
+	for _, histogram := range result.Telemetry.Histograms {
+		if histogram.Name == "eshu_dp_gcp_cloud_freshness_lag_seconds" {
+			foundHistogram = true
+		}
+	}
+	if !foundHistogram {
+		t.Fatal("live telemetry missing freshness histogram (eighth metric)")
+	}
+
+	// Canonical scope log on stderr joins the host trace.
+	logLine := scopeLogLine(t, stderr.String())
+	if logLine["trace_id"] != testTraceID {
+		t.Fatalf("live scope log trace_id = %v, want %q", logLine["trace_id"], testTraceID)
+	}
+}
+
+// TestDrainLiveSnapshotsEmitsOneScopeSpanPerScope pins the phantom-span
+// fix: N scopes produce exactly N gcp_cloud.scope_scan spans, not N+1.
+func TestDrainLiveSnapshotsEmitsOneScopeSpanPerScope(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+	tel, err := bootstrapClaimTelemetry(context.Background(), sdk.Request{}, &stderr)
+	if err != nil {
+		t.Fatalf("bootstrapClaimTelemetry: %v", err)
+	}
+	defer tel.shutdown()
+	recorder := tracetest.NewSpanRecorder()
+	tel.rt.TracerProvider.RegisterSpanProcessor(recorder)
+
+	scopes := []gcpruntime.ScopeConfig{
+		drainTestScope("span-a", "sa-span"),
+		drainTestScope("span-b", "sa-span"),
+	}
+	source, _ := drainTestSource(t, scopes, map[string][]gcpcloud.AssetsListPage{
+		"span-a": {drainTestPage(t, "assets_list_iam_policy.json")},
+		"span-b": {drainTestPage(t, "assets_list_dns_record.json")},
+	})
+	source.Metrics = tel.sourceMetrics()
+	source.Logger = tel.logger()
+
+	ctx, endCollect := tel.startSpan(tel.context(), "gcp_cloud.collect")
+	merged, reason, err := drainLiveSnapshots(ctx, source, drainLimits(5000))
+	endCollect()
+	if err != nil || reason != "" || len(merged.Envelopes) == 0 {
+		t.Fatalf("drainLiveSnapshots: err=%v reason=%q envelopes=%d", err, reason, len(merged.Envelopes))
+	}
+	collects, scans := 0, 0
+	for _, span := range recorder.Ended() {
+		switch span.Name() {
+		case "gcp_cloud.collect":
+			collects++
+		case "gcp_cloud.scope_scan":
+			scans++
+		}
+	}
+	if collects != 1 || scans != len(scopes) {
+		t.Fatalf("spans collect=%d scope_scan=%d, want 1 and %d (no phantom)", collects, scans, len(scopes))
+	}
 }

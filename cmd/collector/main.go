@@ -60,6 +60,10 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	if len(args) > 0 && args[0] == "seed" {
 		return runSeed(args[1:], stdout, os.Getenv)
 	}
+	// Serialize every stderr write: the collection goroutine logs through
+	// the claim telemetry while this goroutine writes health and cursor
+	// lines, and a timed-out claim must not race either writer.
+	stderr = &lockedWriter{w: stderr}
 	flags := flag.NewFlagSet("collector", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	inputPath := flags.String("input", "testdata/complete.json", "CAI assets.list page input file")
@@ -112,15 +116,22 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 			tel, err = bootstrapClaimTelemetry(context.Background(), sdk.Request{TraceContext: plan.traceContext}, stderr)
 		}
 		if err == nil {
+			// The timeout context cancels in-flight collection at the
+			// same bound runCollectWithTimeout enforces, so a timed-out
+			// goroutine stops paging instead of racing the writes below.
+			collectCtx, cancel := context.WithTimeout(tel.context(), time.Duration(limits.ClaimTimeoutSeconds)*time.Second)
+			defer cancel()
 			result, outcomeDigest, err = runCollectWithTimeout(func() (sdk.Result, string, error) {
-				return collectStdioPlan(plan, *parentScopeKind, *parentScopeID, tel)
+				return collectStdioPlan(collectCtx, plan, *parentScopeKind, *parentScopeID, tel)
 			}, limits)
 		}
 	} else {
 		tel, err = bootstrapClaimTelemetry(context.Background(), sdk.Request{}, stderr)
 		if err == nil {
+			collectCtx, cancel := context.WithTimeout(tel.context(), time.Duration(limits.ClaimTimeoutSeconds)*time.Second)
+			defer cancel()
 			result, outcomeDigest, err = runCollectWithTimeout(func() (sdk.Result, string, error) {
-				return collectFileClaim(*inputPath, *parentScopeKind, *parentScopeID, *sourceURI, *previousDigest, demoClaim(), limits, tel)
+				return collectFileClaim(collectCtx, *inputPath, *parentScopeKind, *parentScopeID, *sourceURI, *previousDigest, demoClaim(), limits, tel)
 			}, limits)
 		}
 	}
@@ -149,9 +160,11 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	} else if digest != "" {
 		monitor.ObserveSuccess(digest, time.Now().UTC())
 	}
+	// Attach before the health line so a telemetry-budget WARN never
+	// trails the health snapshot operators key on.
+	attachTelemetryWithinBudget(tel, &result, cursorUpdate, limits)
 	snapshot, resource := monitor.Snapshot()
 	logHealth(stderr, snapshot, resource)
-	tel.attach(&result)
 	return scopecursor.Encode(stdout, result, cursorUpdate)
 }
 
@@ -176,8 +189,8 @@ func validParentScopeKind(kind string) bool {
 // drains it through the gcpruntime Source, enforces the emission bounds,
 // converts the snapshot to the SDK wire form, and applies unchanged
 // detection against the previous digest.
-func collectFileClaim(inputPath, parentScopeKind, parentScopeID, sourceURI, previousDigest string, claim sdk.Claim, limits ResourceUse, tel *claimTelemetry) (sdk.Result, string, error) {
-	ctx, endSpan := tel.startSpan(tel.context(), "gcp_cloud.collect")
+func collectFileClaim(ctx context.Context, inputPath, parentScopeKind, parentScopeID, sourceURI, previousDigest string, claim sdk.Claim, limits ResourceUse, tel *claimTelemetry) (sdk.Result, string, error) {
+	ctx, endSpan := tel.startSpan(ctx, "gcp_cloud.collect")
 	defer endSpan()
 	observedAt := time.Now().UTC()
 	if strings.TrimSpace(sourceURI) == "" {
@@ -465,9 +478,9 @@ func parseSDKStdio(stdin io.Reader) (stdioPlan, error) {
 // collectStdioPlan runs the file read and collection for a parsed request
 // under the caller's wall-time bound. Live-mode plans run the live claim
 // path instead.
-func collectStdioPlan(plan stdioPlan, parentScopeKind, parentScopeID string, tel *claimTelemetry) (sdk.Result, string, error) {
+func collectStdioPlan(ctx context.Context, plan stdioPlan, parentScopeKind, parentScopeID string, tel *claimTelemetry) (sdk.Result, string, error) {
 	if plan.liveMode {
-		return collectLivePlanWithTelemetry(plan, os.LookupEnv, tel)
+		return collectLivePlanWithTelemetry(ctx, plan, os.LookupEnv, tel)
 	}
-	return collectFileClaim(plan.inputPath, parentScopeKind, parentScopeID, plan.sourceURI, plan.previousDigest, plan.claim, plan.limits, tel)
+	return collectFileClaim(ctx, plan.inputPath, parentScopeKind, parentScopeID, plan.sourceURI, plan.previousDigest, plan.claim, plan.limits, tel)
 }

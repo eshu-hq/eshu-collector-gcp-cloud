@@ -114,8 +114,9 @@ reported confidence):
 
 | Dependency | Version or contract | Where pinned |
 |---|---|---|
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.3.0` | [go.mod](../go.mod) |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` | [go.mod](../go.mod) |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` | [go.mod](../go.mod) |
+| `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` | [go.mod](../go.mod) |
 | Host protocol | `collector-sdk/v1alpha1` (`host_scope_cursor` extension), `process` adapter | [manifest.yaml](../manifest.yaml) |
 
 ## Release

@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
@@ -14,6 +15,21 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 )
+
+// lockedWriter serializes stderr writes. Collection runs on the timeout
+// goroutine while the health line, cursor decisions, and telemetry
+// shutdown warnings write from the main goroutine; without the lock those
+// writes race (and interleave) whenever a claim times out.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
 
 type telemetryCtxKey struct{}
 

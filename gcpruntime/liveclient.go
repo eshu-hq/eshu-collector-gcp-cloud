@@ -78,6 +78,9 @@ type LiveClient struct {
 	RetryBackoff func(attempt int) time.Duration
 	// Sleep waits between retry attempts. Nil uses a context-aware timer.
 	Sleep func(context.Context, time.Duration) error
+	// Metrics records one eshu_dp_gcp_cloud_api_calls_total increment per
+	// HTTP attempt with bounded labels only. Optional; nil disables it.
+	Metrics *gcpcloud.Metrics
 }
 
 // NewADCLiveClient builds a LiveClient backed by Application Default
@@ -115,7 +118,7 @@ func (c LiveClient) FetchPage(ctx context.Context, req PageRequest) (gcpcloud.As
 
 	attempts := c.maxAttempts()
 	for attempt := 1; attempt <= attempts; attempt++ {
-		page, retryable, err := c.fetchAttempt(ctx, endpoint, token, req.Scope.QuotaProjectID)
+		page, retryable, err := c.fetchAttempt(ctx, endpoint, token, req)
 		if err == nil {
 			return page, nil
 		}
@@ -138,7 +141,7 @@ func (c LiveClient) fetchAttempt(
 	ctx context.Context,
 	endpoint string,
 	token *oauth2.Token,
-	scopeQuotaProjectID string,
+	req PageRequest,
 ) (gcpcloud.AssetsListPage, bool, error) {
 	attemptCtx, cancel := context.WithTimeout(ctx, c.requestTimeout())
 	defer cancel()
@@ -149,13 +152,14 @@ func (c LiveClient) fetchAttempt(
 	token.SetAuthHeader(httpReq)
 	// Scope-level quota project wins over the client default: one client
 	// serves many scopes, and the scope names its own quota consumer.
-	if quotaProject := firstNonEmpty(strings.TrimSpace(scopeQuotaProjectID), strings.TrimSpace(c.QuotaProjectID)); quotaProject != "" {
+	if quotaProject := firstNonEmpty(strings.TrimSpace(req.Scope.QuotaProjectID), strings.TrimSpace(c.QuotaProjectID)); quotaProject != "" {
 		httpReq.Header.Set("x-goog-user-project", quotaProject)
 	}
 
 	resp, err := c.httpClient().Do(httpReq)
 	if err != nil {
 		if attemptCtx.Err() != nil {
+			c.recordAPICall(ctx, operationAssetsList, req.Scope, statusClassTimeout)
 			if ctx.Err() != nil {
 				return gcpcloud.AssetsListPage{}, false, ctx.Err()
 			}
@@ -170,6 +174,7 @@ func (c LiveClient) fetchAttempt(
 				Retryable:   true,
 			}
 		}
+		c.recordAPICall(ctx, operationAssetsList, req.Scope, statusClassTransportError)
 		return gcpcloud.AssetsListPage{}, true, ProviderWarning{
 			WarningKind: catalog.WarningKindUnavailable,
 			Outcome:     catalog.OutcomeUnavailable,
@@ -177,6 +182,7 @@ func (c LiveClient) fetchAttempt(
 			Retryable:   true,
 		}
 	}
+	c.recordAPICall(ctx, operationAssetsList, req.Scope, statusClassForHTTP(resp.StatusCode))
 	defer func() {
 		_ = resp.Body.Close()
 	}()

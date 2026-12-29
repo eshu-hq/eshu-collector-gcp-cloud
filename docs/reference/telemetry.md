@@ -23,9 +23,9 @@ collection (`cmd/collector/telemetry.go`). The bootstrap provides:
   `gcpruntime.Source.Logger`. Stdout carries exactly one
   `collector.Result` JSON document and nothing else.
 
-Metrics therefore reach operators through two channels: the in-band
-`Result.Telemetry` deltas the host replays, and OTLP spans exported
-directly when an endpoint is set.
+Telemetry therefore reaches operators through two channels: metrics via
+in-band `Result.Telemetry` deltas the host replays, and spans exported
+directly over OTLP when an endpoint is set.
 
 ## Metrics
 
@@ -80,6 +80,7 @@ line continues to carry the health/resource snapshot.
 | `TRACESTATE` | No | W3C tracestate companion to `TRACEPARENT` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTLP endpoint for span export; unset disables direct export |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | No | `grpc` or `http/protobuf` for the OTLP exporter |
+| `OTEL_EXPORTER_OTLP_INSECURE` | No | `true` disables TLS for a bare `host:port` OTLP endpoint |
 
 ## Redaction guarantees
 

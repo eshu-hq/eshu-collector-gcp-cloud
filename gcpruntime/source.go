@@ -65,6 +65,18 @@ type Source struct {
 	drained    bool
 }
 
+// HasNext reports whether the next Next call would collect a scope instead
+// of reporting the batch exhausted. Callers that wrap each scope scan (for
+// example with a span) check it first so an exhausted drain never produces
+// a phantom trailing unit of work. It performs no validation and never
+// advances the drain state.
+func (s *Source) HasNext() bool {
+	if s == nil || s.drained {
+		return false
+	}
+	return s.scopeIndex < len(s.Config.resolvedScopes())
+}
+
 // Next collects the next configured scope generation. It returns ok=false when
 // the configured scope batch is exhausted so collector.Service can wait for the
 // next poll, then restarts the batch on the following poll.
