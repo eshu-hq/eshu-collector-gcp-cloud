@@ -156,6 +156,9 @@ func parseLiveScope(entry map[string]any) (gcpruntime.ScopeConfig, error) {
 		}
 		*field.target = strings.TrimSpace(value)
 	}
+	if scope.AssetTypeFamily != "" && !gcpruntime.ValidAssetTypeFamily(scope.AssetTypeFamily) {
+		return gcpruntime.ScopeConfig{}, fmt.Errorf("unsupported asset_type_family")
+	}
 	families, err := nestedOptionalStringSlice(entry, "content_families")
 	if err != nil {
 		return gcpruntime.ScopeConfig{}, err
@@ -200,6 +203,25 @@ func collectLivePlan(plan stdioPlan) (sdk.Result, string, error) {
 }
 
 func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool)) (sdk.Result, string, error) {
+	return collectLivePlanWithTelemetry(context.Background(), plan, lookup, nil)
+}
+
+// newADCLiveClient is the live transport seam: production resolves ADC,
+// tests substitute a client bound to a fake server. The caller always
+// wires claim metrics onto the returned client.
+var newADCLiveClient = gcpruntime.NewADCLiveClient
+
+func collectLivePlanWithTelemetry(ctx context.Context, plan stdioPlan, lookup func(string) (string, bool), tel *claimTelemetry) (sdk.Result, string, error) {
+	if ctx == nil {
+		ctx = tel.context()
+	}
+	if tel != nil {
+		// Carry the telemetry handle for drainLiveSnapshots even when the
+		// caller derived ctx outside tel.context() (timeout wrapping).
+		ctx = context.WithValue(ctx, telemetryCtxKey{}, tel)
+	}
+	ctx, endSpan := tel.startSpan(ctx, "gcp_cloud.collect")
+	defer endSpan()
 	key, err := resolveLiveRedactionKey(plan.live.RedactionKeyEnv, lookup)
 	if err != nil {
 		return sdk.Result{}, "", err
@@ -231,10 +253,11 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 	for id := range quotaProjects {
 		quotaProjectID = id
 	}
-	client, err := gcpruntime.NewADCLiveClient(context.Background(), credentialRef, quotaProjectID)
+	client, err := newADCLiveClient(ctx, credentialRef, quotaProjectID)
 	if err != nil {
 		return terminalResult(plan.claim, observedAt, "live-credential-unavailable"), "", nil
 	}
+	client.Metrics = tel.sourceMetrics()
 	config := gcpruntime.Config{
 		CollectorInstanceID: plan.live.CollectorInstanceID,
 		Scopes:              plan.live.Scopes,
@@ -251,6 +274,8 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 		// no records still counts, so empty-page loops stay bounded).
 		MaxBytesPerScope: int64(plan.live.Limits.MaxPageBytes),
 		MaxPagesPerScope: plan.live.Limits.MaxRecordsPerClaim,
+		Metrics:          tel.sourceMetrics(),
+		Logger:           tel.logger(),
 	}
 	// The host validates the returned generation against the claim it
 	// issued: an unbound drain echoes a derived digest and fails every run
@@ -260,7 +285,7 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 	if err := source.BindClaim(plan.claim); err != nil {
 		return sdk.Result{}, "", err
 	}
-	merged, terminalReason, err := drainLiveSnapshots(context.Background(), source, plan.live.Limits)
+	merged, terminalReason, err := drainLiveSnapshots(ctx, source, plan.live.Limits)
 	if err != nil {
 		return sdk.Result{}, "", err
 	}
@@ -268,46 +293,6 @@ func collectLivePlanWithLookup(plan stdioPlan, lookup func(string) (string, bool
 		return terminalResult(plan.claim, observedAt, terminalReason), "", nil
 	}
 	return collectSnapshotResult(plan.claim, merged, plan.live.Limits, plan.live.PreviousDigest, observedAt)
-}
-
-// drainLiveSnapshots drains scope snapshots incrementally, checking record
-// and byte budgets as each snapshot arrives. Hitting a budget truncates to
-// the limit and returns a partial snapshot instead of a terminal result, so
-// one oversized scope cannot discard all evidence. An empty drain stays
-// terminal.
-func drainLiveSnapshots(ctx context.Context, source *gcpruntime.Source, limits ResourceUse) (gcpruntime.CollectedSnapshot, string, error) {
-	var first gcpruntime.CollectedSnapshot
-	merger := newLiveEnvelopeMerger(limits)
-	partial := false
-drain:
-	for {
-		snapshot, ok, err := source.Next(ctx)
-		if err != nil {
-			return gcpruntime.CollectedSnapshot{}, "", err
-		}
-		if !ok {
-			break
-		}
-		if first.Scope.ScopeID == "" {
-			first = snapshot
-		}
-		partial = partial || snapshot.Partial
-		for _, envelope := range snapshot.Envelopes {
-			if merger.add(envelope) {
-				partial = true
-				break drain
-			}
-		}
-	}
-	envelopes := merger.result()
-	if len(envelopes) == 0 {
-		return gcpruntime.CollectedSnapshot{}, "live-scope-empty", nil
-	}
-	merged := first
-	merged.Envelopes = envelopes
-	merged.Partial = partial
-	merged.Generation.FreshnessHint = gcpruntime.ContentDigest(envelopes)
-	return merged, "", nil
 }
 
 // resolveLiveRedactionKey obtains deployment key material only at the command

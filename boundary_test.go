@@ -27,6 +27,7 @@ func TestImportBoundaryRejectsCoreAndCrossCollectorImports(t *testing.T) {
 		modulePath(t),
 		"github.com/eshu-hq/eshu-sdk/collector",
 		"github.com/eshu-hq/eshu-sdk/factschema",
+		"github.com/eshu-hq/eshu-sdk/otel",
 		"go.opentelemetry.io/otel",
 		"golang.org/x/oauth2",
 		"gopkg.in/yaml.v3",

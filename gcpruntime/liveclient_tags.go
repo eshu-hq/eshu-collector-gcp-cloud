@@ -57,7 +57,7 @@ func (c LiveClient) FetchTagPage(ctx context.Context, req TagRequest) (TagPage, 
 
 	attempts := c.maxAttempts()
 	for attempt := 1; attempt <= attempts; attempt++ {
-		page, retryable, err := c.fetchTagAttempt(ctx, endpoint, sourceURI, req.SourceKind, token, req.Scope.QuotaProjectID)
+		page, retryable, err := c.fetchTagAttempt(ctx, endpoint, sourceURI, token, req)
 		if err == nil {
 			return page, nil
 		}
@@ -81,10 +81,10 @@ func (c LiveClient) fetchTagAttempt(
 	ctx context.Context,
 	endpoint string,
 	sourceURI string,
-	sourceKind string,
 	token *oauth2.Token,
-	scopeQuotaProjectID string,
+	req TagRequest,
 ) (TagPage, bool, error) {
+	operation := operationForTagSourceKind(req.SourceKind)
 	attemptCtx, cancel := context.WithTimeout(ctx, c.requestTimeout())
 	defer cancel()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodGet, endpoint, nil)
@@ -93,13 +93,14 @@ func (c LiveClient) fetchTagAttempt(
 	}
 	token.SetAuthHeader(httpReq)
 	// Scope-level quota project wins over the client default.
-	if quotaProject := firstNonEmpty(strings.TrimSpace(scopeQuotaProjectID), strings.TrimSpace(c.QuotaProjectID)); quotaProject != "" {
+	if quotaProject := firstNonEmpty(strings.TrimSpace(req.Scope.QuotaProjectID), strings.TrimSpace(c.QuotaProjectID)); quotaProject != "" {
 		httpReq.Header.Set("x-goog-user-project", quotaProject)
 	}
 
 	resp, err := c.httpClient().Do(httpReq)
 	if err != nil {
 		if attemptCtx.Err() != nil {
+			c.recordAPICall(ctx, operation, req.Scope, statusClassTimeout)
 			if ctx.Err() != nil {
 				return TagPage{}, false, ctx.Err()
 			}
@@ -111,6 +112,7 @@ func (c LiveClient) fetchTagAttempt(
 				SourceURI:   sourceURI,
 			}
 		}
+		c.recordAPICall(ctx, operation, req.Scope, statusClassTransportError)
 		return TagPage{}, true, ProviderWarning{
 			WarningKind: catalog.WarningKindUnavailable,
 			Outcome:     catalog.OutcomeUnavailable,
@@ -119,6 +121,7 @@ func (c LiveClient) fetchTagAttempt(
 			SourceURI:   sourceURI,
 		}
 	}
+	c.recordAPICall(ctx, operation, req.Scope, statusClassForHTTP(resp.StatusCode))
 	defer func() {
 		_ = resp.Body.Close()
 	}()
@@ -136,7 +139,7 @@ func (c LiveClient) fetchTagAttempt(
 		warning := classifyTagStatus(resp.StatusCode, sourceURI)
 		return TagPage{}, warning.Retryable, warning
 	}
-	page, err := parseTagPage(body, sourceKind, sourceURI)
+	page, err := parseTagPage(body, req.SourceKind, sourceURI)
 	if err != nil {
 		return TagPage{}, false, fmt.Errorf("parse gcp live tag response: %w", err)
 	}

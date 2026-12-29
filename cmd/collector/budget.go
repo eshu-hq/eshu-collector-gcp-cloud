@@ -6,13 +6,44 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
+	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
+
+// attachTelemetryWithinBudget attaches the telemetry delta only while the
+// marshaled stdout document (result plus cursor plus trailing newline)
+// stays within MaxPageBytes. Budget fitting runs before telemetry exists,
+// so without this guard the delta could push an in-budget result over the
+// host page bound; dropping the delta keeps the facts and loses only the
+// replayable metrics, which a bounded WARN on stderr records.
+func attachTelemetryWithinBudget(tel *claimTelemetry, result *sdk.Result, cursorUpdate *scopecursor.Update, limits ResourceUse) {
+	tel.attach(result)
+	if result == nil || result.Telemetry == nil || limits.MaxPageBytes <= 0 {
+		return
+	}
+	payload, err := scopecursor.MarshalResult(*result, cursorUpdate)
+	if err != nil {
+		// Encode surfaces the same failure; never mask it here.
+		return
+	}
+	if len(payload)+1 <= limits.MaxPageBytes {
+		return
+	}
+	result.Telemetry = nil
+	if logger := tel.logger(); logger != nil {
+		logger.WarnContext(tel.context(), "gcp collector telemetry dropped to fit page budget",
+			slog.String("reason", "page_budget_exceeded"),
+			slog.Int("max_page_bytes", limits.MaxPageBytes),
+			slog.Int("payload_bytes", len(payload)+1),
+		)
+	}
+}
 
 // fitSnapshotToBudgets trims a snapshot until its real marshalled SDK
 // result fits MaxPageBytes and MaxRecordsPerClaim. Truncation marks the

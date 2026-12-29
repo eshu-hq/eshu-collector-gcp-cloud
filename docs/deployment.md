@@ -55,7 +55,10 @@ Local flags mirror the fixture and limit fields: `--input`, `--source-uri`,
 `--max-page-bytes`.
 
 See [GCP read-only IAM](reference/gcp-readonly-iam.md) for least-privilege
-roles, custom role YAML/JSON, and OAuth2 scope vs. IAM boundaries.
+roles, custom role YAML/JSON, and OAuth2 scope vs. IAM boundaries. See
+[Telemetry](reference/telemetry.md) for the `eshu_dp_gcp_cloud_*` metrics
+in `Result.Telemetry`, OTLP spans, W3C propagation, and the stderr log
+schema.
 
 ## Protocol and scope cursor (`host_scope_cursor`)
 
@@ -111,8 +114,9 @@ reported confidence):
 
 | Dependency | Version or contract | Where pinned |
 |---|---|---|
-| `github.com/eshu-hq/eshu-sdk/collector` | `v0.3.0` | [go.mod](../go.mod) |
+| `github.com/eshu-hq/eshu-sdk/collector` | `v0.5.0` | [go.mod](../go.mod) |
 | `github.com/eshu-hq/eshu-sdk/factschema` | `v0.2.0` | [go.mod](../go.mod) |
+| `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` | [go.mod](../go.mod) |
 | Host protocol | `collector-sdk/v1alpha1` (`host_scope_cursor` extension), `process` adapter | [manifest.yaml](../manifest.yaml) |
 
 ## Release

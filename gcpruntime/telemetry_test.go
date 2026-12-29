@@ -4,13 +4,18 @@
 package gcpruntime
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
 	"testing"
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
+	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
 )
 
 // TestSourceRecordsTagFactsEmittedTelemetry proves runtime telemetry records the
@@ -99,4 +104,49 @@ func freshnessLagSum(rm metricdata.ResourceMetrics) float64 {
 		}
 	}
 	return total
+}
+
+// TestLogScopeBoundsHostileAssetTypeFamily proves logScope collapses any
+// out-of-vocabulary asset_type_family or content_family to "unknown" and
+// never emits raw hostile values to stderr logs.
+func TestLogScopeBoundsHostileAssetTypeFamily(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	src := &Source{
+		Logger: slog.New(slog.NewJSONHandler(&buf, nil)),
+	}
+	scopeCfg := testScope().withDefaults()
+	scopeCfg.AssetTypeFamily = "projects/secret-123/evil"
+	scopeCfg.ContentFamily = "projects/secret-123/bad-content"
+	gen := gcpcloud.NewGeneration(gcpcloud.Boundary{
+		CollectorInstanceID: "gcp-instance-1",
+		ParentScopeKind:     scopeCfg.ParentScopeKind,
+		ParentScopeID:       scopeCfg.ParentScopeID,
+		AssetTypeFamily:     "mixed",
+		ContentFamily:       "resource",
+		LocationBucket:      scopeCfg.LocationBucket,
+		ScopeID:             scopeCfg.ScopeID,
+		GenerationID:        "gen-1",
+		FencingToken:        scopeCfg.FencingToken,
+	}, testRedactionKey(t))
+
+	src.logScope(context.Background(), scopeCfg, gen)
+
+	raw := buf.String()
+	for _, leaked := range []string{"secret-123", "evil", "bad-content"} {
+		if strings.Contains(raw, leaked) {
+			t.Fatalf("scope log leaked hostile value %q:\n%s", leaked, raw)
+		}
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &parsed); err != nil {
+		t.Fatalf("scope log is not JSON: %v\n%s", err, raw)
+	}
+	if parsed["asset_type_family"] != catalog.UnknownLabel {
+		t.Fatalf("asset_type_family = %v, want %q", parsed["asset_type_family"], catalog.UnknownLabel)
+	}
+	if parsed["content_family"] != catalog.UnknownLabel {
+		t.Fatalf("content_family = %v, want %q", parsed["content_family"], catalog.UnknownLabel)
+	}
 }

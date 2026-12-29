@@ -72,6 +72,8 @@ For exact per-endpoint IAM permissions, optional custom-role guidance, and `gclo
 | `COLLECTOR_IMAGE_REF` | No | `collector seed` | Digest-pinned image reference (`name@sha256:<64 hex>`) stamped into `manifest.yaml` when `--image-ref` is omitted |
 | `GOOGLE_APPLICATION_CREDENTIALS` | No (live mode) | Google ADC (`gcpruntime`) | Path to a Workload Identity Federation config or service-account credential file when not using GKE/GCE metadata |
 | `GCE_METADATA_HOST` | No (live mode) | Google ADC (`gcpruntime`) | Overrides the Compute Engine / GKE metadata server host used by Application Default Credentials |
+| `TRACEPARENT`, `TRACESTATE` | No | `cmd/collector` telemetry | W3C trace context fallback when the request carries no `trace_context`; see [Telemetry](docs/reference/telemetry.md) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | `cmd/collector` telemetry | OTLP endpoint for direct span export; unset disables it |
 
 Parent scopes (`scopes[].parent_scope_kind`, `scopes[].parent_scope_id`) and quota projects (`scopes[].quota_project_id`) come explicitly from the activation config, not `CLOUDSDK_*` variables. Offline fixture runs (`--input` or `source.input`) require none of these variables.
 
@@ -81,6 +83,7 @@ Parent scopes (`scopes[].parent_scope_kind`, `scopes[].parent_scope_id`) and quo
 |---|---|
 | [Deployment guide](docs/deployment.md) | Quickstart, install, config, facts, `host_scope_cursor`, troubleshooting, and release |
 | [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) | Exact API endpoints, least-privilege IAM roles, and custom role YAML/JSON |
+| [Telemetry](docs/reference/telemetry.md) | `eshu_dp_gcp_cloud_*` metrics, spans, W3C propagation, and stderr log schema |
 | [Contributing](CONTRIBUTING.md) | Local `make ci` checks and repo rules |
 
 See also the central [Eshu documentation](https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md) for platform architecture, deployment, and cross-collector guides.

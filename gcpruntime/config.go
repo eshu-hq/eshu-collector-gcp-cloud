@@ -107,10 +107,14 @@ func (c Config) ResolvedScopes() []ScopeConfig {
 	return c.resolvedScopes()
 }
 
-// validateScopeFamilies rejects blank or unsupported content families and
-// an explicit scope id combined with multiple families. It reads the raw
-// configured values, because defaults would silently drop blank entries.
+// validateScopeFamilies rejects blank or unsupported content families,
+// unsupported asset_type_family values, and an explicit scope id combined with
+// multiple families. It reads the raw configured values, because defaults would
+// silently drop blank entries.
 func validateScopeFamilies(scope ScopeConfig) error {
+	if trimmed := strings.TrimSpace(scope.AssetTypeFamily); trimmed != "" && !ValidAssetTypeFamily(trimmed) {
+		return fmt.Errorf("unsupported asset_type_family")
+	}
 	raw := scope.ContentFamilies
 	if len(raw) == 0 && strings.TrimSpace(scope.ContentFamily) != "" {
 		raw = []string{scope.ContentFamily}
@@ -176,6 +180,66 @@ func NormalizeContentFamily(family string) string {
 func ValidContentFamily(family string) bool {
 	switch strings.ToUpper(NormalizeContentFamily(family)) {
 	case "RESOURCE", "IAM_POLICY", "RELATIONSHIP", "ORG_POLICY", "ACCESS_POLICY", "OS_INVENTORY":
+		return true
+	default:
+		return false
+	}
+}
+
+// ValidAssetTypeFamily reports whether family belongs to the closed vocabulary
+// of bounded GCP Cloud Asset Inventory asset families supported by this
+// collector ("mixed" or one of the supported GCP service families). Keeping
+// this set finite guarantees telemetry labels and scope logs never carry
+// unbounded host-controlled values such as project IDs or resource paths.
+func ValidAssetTypeFamily(family string) bool {
+	switch strings.TrimSpace(family) {
+	case "mixed",
+		"alloydb",
+		"apigateway",
+		"apikeys",
+		"appengine",
+		"artifactregistry",
+		"bigquery",
+		"bigqueryconnection",
+		"bigquerydatatransfer",
+		"bigtableadmin",
+		"certificatemanager",
+		"cloudbuild",
+		"cloudfunctions",
+		"cloudkms",
+		"cloudresourcemanager",
+		"cloudscheduler",
+		"cloudtasks",
+		"composer",
+		"compute",
+		"container",
+		"dataflow",
+		"dataform",
+		"dataplex",
+		"dataproc",
+		"developerconnect",
+		"dns",
+		"eventarc",
+		"file",
+		"firebase",
+		"firebaserules",
+		"firestore",
+		"iam",
+		"identitytoolkit",
+		"logging",
+		"memcache",
+		"orgpolicy",
+		"pubsub",
+		"recaptchaenterprise",
+		"redis",
+		"run",
+		"secretmanager",
+		"sourcerepo",
+		"spanner",
+		"sqladmin",
+		"storage",
+		"vpcaccess",
+		"workflows":
 		return true
 	default:
 		return false
