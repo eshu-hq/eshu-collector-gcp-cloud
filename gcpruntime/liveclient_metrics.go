@@ -67,9 +67,23 @@ func operationForTagSourceKind(sourceKind string) string {
 }
 
 func boundedAssetFamily(family string) string {
-	return firstNonEmpty(strings.TrimSpace(family), "mixed")
+	trimmed := strings.TrimSpace(family)
+	if trimmed == "" {
+		return "mixed"
+	}
+	if ValidAssetTypeFamily(trimmed) {
+		return trimmed
+	}
+	return catalog.UnknownLabel
 }
 
 func boundedContentFamily(family string) string {
-	return NormalizeContentFamily(firstNonEmpty(strings.TrimSpace(family), "resource"))
+	trimmed := strings.TrimSpace(family)
+	if trimmed == "" {
+		return "resource"
+	}
+	if ValidContentFamily(trimmed) {
+		return NormalizeContentFamily(trimmed)
+	}
+	return catalog.UnknownLabel
 }

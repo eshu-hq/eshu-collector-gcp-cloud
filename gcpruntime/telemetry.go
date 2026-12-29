@@ -109,8 +109,8 @@ func (s *Source) logScope(ctx context.Context, scopeCfg ScopeConfig, generation 
 	s.Logger.InfoContext(
 		ctx, "gcp collector scope collected",
 		slog.String("parent_scope_kind", string(scopeCfg.ParentScopeKind)),
-		slog.String("asset_type_family", scopeCfg.AssetTypeFamily),
-		slog.String("content_family", scopeCfg.ContentFamily),
+		slog.String("asset_type_family", boundedAssetFamily(scopeCfg.AssetTypeFamily)),
+		slog.String("content_family", boundedContentFamily(scopeCfg.ContentFamily)),
 		slog.Int("page_count", generation.PageCount()),
 		slog.Int("resource_count", generation.ResourceCount()),
 		slog.Int("warning_count", generation.WarningCount()),

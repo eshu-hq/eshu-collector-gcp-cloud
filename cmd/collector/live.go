@@ -156,6 +156,9 @@ func parseLiveScope(entry map[string]any) (gcpruntime.ScopeConfig, error) {
 		}
 		*field.target = strings.TrimSpace(value)
 	}
+	if scope.AssetTypeFamily != "" && !gcpruntime.ValidAssetTypeFamily(scope.AssetTypeFamily) {
+		return gcpruntime.ScopeConfig{}, fmt.Errorf("unsupported asset_type_family")
+	}
 	families, err := nestedOptionalStringSlice(entry, "content_families")
 	if err != nil {
 		return gcpruntime.ScopeConfig{}, err

@@ -404,3 +404,44 @@ func TestDrainLiveSnapshotsEmitsOneScopeSpanPerScope(t *testing.T) {
 		t.Fatalf("spans collect=%d scope_scan=%d, want 1 and %d (no phantom)", collects, scans, len(scopes))
 	}
 }
+
+// TestLiveStdioRejectsHostileAssetTypeFamilyWithoutLeaking proves an
+// unbounded or hostile asset_type_family fails closed at parse time and
+// never reaches stderr logs, health output, or error text.
+func TestLiveStdioRejectsHostileAssetTypeFamilyWithoutLeaking(t *testing.T) {
+	t.Parallel()
+
+	for _, hostile := range []string{"projects/secret-123/evil", "my-secret-project-123"} {
+		t.Run(hostile, func(t *testing.T) {
+			t.Parallel()
+			config := hostActivationConfig()
+			config["scopes"] = []any{map[string]any{
+				"parent_scope_kind": "project",
+				"parent_scope_id":   "my-project",
+				"credential_ref":    "gcp-readonly-sa",
+				"asset_type_family": hostile,
+			}}
+			stdin := hostActivationRequest(config)
+			if _, err := parseSDKStdio(&stdin); err == nil || !strings.Contains(err.Error(), "asset_type_family") {
+				t.Fatalf("parseSDKStdio(asset_type_family=%q) error = %v, want asset_type_family rejection", hostile, err)
+			}
+			stdin = hostActivationRequest(config)
+			var stdout, stderr bytes.Buffer
+			err := run([]string{"--sdk-stdio"}, &stdin, &stdout, &stderr)
+			if err == nil || !strings.Contains(err.Error(), "asset_type_family") {
+				t.Fatalf("run(--sdk-stdio, asset_type_family=%q) error = %v, want asset_type_family rejection", hostile, err)
+			}
+			if stdout.Len() != 0 {
+				t.Fatalf("stdout = %q, want empty on rejected activation", stdout.String())
+			}
+			for _, leaked := range []string{hostile, "secret-123", "evil"} {
+				if strings.Contains(err.Error(), leaked) {
+					t.Fatalf("error leaked hostile asset_type_family %q: %v", leaked, err)
+				}
+				if strings.Contains(stderr.String(), leaked) {
+					t.Fatalf("stderr leaked hostile asset_type_family %q:\n%s", leaked, stderr.String())
+				}
+			}
+		})
+	}
+}

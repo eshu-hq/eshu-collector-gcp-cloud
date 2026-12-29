@@ -51,6 +51,33 @@ func TestConfigValidateRejectsBogusBlankAndExplicitMultiScope(t *testing.T) {
 	}
 }
 
+func TestConfigValidateRejectsUnboundedAssetTypeFamily(t *testing.T) {
+	t.Parallel()
+	for _, valid := range []string{"", "mixed", "compute", "bigquery", "storage"} {
+		scope := testScope()
+		scope.AssetTypeFamily = valid
+		if err := testConfig(scope).Validate(); err != nil {
+			t.Fatalf("Validate(asset_type_family=%q) error = %v, want nil", valid, err)
+		}
+	}
+	for _, hostile := range []string{
+		"projects/secret-123/evil",
+		"my-secret-project-123",
+		"compute/instances",
+		"compute, storage.googleapis.com/Bucket",
+	} {
+		scope := testScope()
+		scope.AssetTypeFamily = hostile
+		err := testConfig(scope).Validate()
+		if err == nil {
+			t.Fatalf("Validate(asset_type_family=%q) error = nil, want rejection", hostile)
+		}
+		if strings.Contains(err.Error(), "secret-123") || strings.Contains(err.Error(), "evil") {
+			t.Fatalf("Validate error leaked hostile family: %v", err)
+		}
+	}
+}
+
 func TestLegacySingleContentFamilyCasePreservesScopeID(t *testing.T) {
 	t.Parallel()
 	upper := testScope()

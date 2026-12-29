@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -207,5 +208,113 @@ func TestSourceHasNextTracksDrain(t *testing.T) {
 	var nilSource *Source
 	if nilSource.HasNext() {
 		t.Fatal("nil Source HasNext = true, want false")
+	}
+}
+
+// TestBoundedAssetFamilyCollapsesHostileValues proves out-of-vocabulary
+// asset_type_family and content_family values collapse to "unknown" in
+// api_calls labels rather than leaking unbounded host-controlled strings.
+func TestBoundedAssetFamilyCollapsesHostileValues(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"", "mixed"},
+		{"   ", "mixed"},
+		{"mixed", "mixed"},
+		{"compute", "compute"},
+		{" compute ", "compute"},
+		{"bigquery", "bigquery"},
+		{"storage", "storage"},
+		{"projects/secret-123/evil", catalog.UnknownLabel},
+		{"my-secret-project-123", catalog.UnknownLabel},
+		{"compute/instances", catalog.UnknownLabel},
+		{"compute, storage.googleapis.com/Bucket", catalog.UnknownLabel},
+		{"COMPUTE", catalog.UnknownLabel},
+	} {
+		if got := boundedAssetFamily(tc.in); got != tc.want {
+			t.Fatalf("boundedAssetFamily(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"", "resource"},
+		{"RESOURCE", "resource"},
+		{"iam-policy", "iam_policy"},
+		{"projects/secret-123/evil", catalog.UnknownLabel},
+	} {
+		if got := boundedContentFamily(tc.in); got != tc.want {
+			t.Fatalf("boundedContentFamily(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v3/") {
+			_, _ = w.Write([]byte(`{"tagBindings":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"readTime":"2026-06-16T12:00:00Z","assets":[]}`))
+	}))
+	t.Cleanup(server.Close)
+
+	metrics, reader := newAPIMetrics(t)
+	client := LiveClient{
+		TokenSource:             staticTokenSource("live-token"),
+		HTTPClient:              server.Client(),
+		Endpoint:                server.URL,
+		ResourceManagerEndpoint: server.URL,
+		MaxAttempts:             1,
+		Metrics:                 metrics,
+	}
+
+	hostilePageScope := testScope().withDefaults()
+	hostilePageScope.AssetTypeFamily = "my-secret-project-123"
+	if _, err := client.FetchPage(context.Background(), PageRequest{Scope: hostilePageScope}); err != nil {
+		t.Fatalf("FetchPage: %v", err)
+	}
+	hostileTagScope := testScope().withDefaults()
+	hostileTagScope.AssetTypeFamily = "projects/secret-123/evil"
+	if _, err := client.FetchTagPage(context.Background(), TagRequest{
+		Scope:            hostileTagScope,
+		FullResourceName: "//compute.googleapis.com/projects/p/zones/z/instances/i",
+		SourceKind:       catalog.TagSourceKindDirect,
+	}); err != nil {
+		t.Fatalf("FetchTagPage: %v", err)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	seenPoints := 0
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_gcp_cloud_api_calls_total" {
+				continue
+			}
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				seenPoints++
+				for _, attr := range dp.Attributes.ToSlice() {
+					val := attr.Value.AsString()
+					if strings.Contains(val, "secret-123") || strings.Contains(val, "evil") {
+						t.Fatalf("api_calls label %q leaked hostile value %q", attr.Key, val)
+					}
+					if string(attr.Key) == "kind" && val != catalog.UnknownLabel {
+						t.Fatalf("api_calls kind = %q, want %q", val, catalog.UnknownLabel)
+					}
+				}
+			}
+		}
+	}
+	if seenPoints != 2 {
+		t.Fatalf("api_calls datapoints = %d, want 2", seenPoints)
 	}
 }
