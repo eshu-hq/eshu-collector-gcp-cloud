@@ -14,7 +14,6 @@ writes to Eshu storage or Google Cloud.
 - `gcpcloud/` - asset parsing, per-type extractors, fact builders, metrics
   instruments. `gcpcloud/catalog/` holds bounded enum vocabularies.
 - `redact/` - HMAC fingerprinting for label and member values.
-- `internal/scopecursor/` - host scope-cursor encode/decision helpers.
 
 ## Rules
 

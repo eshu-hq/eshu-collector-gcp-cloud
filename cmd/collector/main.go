@@ -18,10 +18,10 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
-	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/redact"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/health"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 	"github.com/eshu-hq/eshu-sdk/collector/stdio"
 )
 
@@ -149,7 +149,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) err
 	var cursorUpdate *scopecursor.Update
 	if *sdkStdio {
 		fingerprint := cursorConfigFingerprint(plan, *parentScopeKind, *parentScopeID)
-		result, cursorUpdate = applyHostCursor(result, outcomeDigest, plan.cursor, fingerprint, time.Now().UTC(), stderr)
+		result, cursorUpdate = applyHostCursor(tel.context(), result, outcomeDigest, plan.cursor, fingerprint, time.Now().UTC(), tel.logger())
 	}
 	// Only Complete/Partial with a recorded digest move LastSuccessAt.
 	// Terminal outcomes observe as failures (propagating the failure
