@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 // cursorWire is one decoded stdout document: the SDK result plus the

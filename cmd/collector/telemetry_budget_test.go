@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
-	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 // TestAttachTelemetryWithinBudgetDropsOverBudgetDelta proves the attach

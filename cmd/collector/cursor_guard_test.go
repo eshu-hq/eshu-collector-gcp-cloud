@@ -5,16 +5,22 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
-	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
+
+func cursorTestLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, nil))
+}
 
 // matchingCursor builds an injected cursor that passes every guard for the
 // given config and digest, so only the result's own shape decides.
@@ -51,8 +57,8 @@ func requireSentinelUpdate(t *testing.T, update *scopecursor.Update) {
 func requireSentinelStderr(t *testing.T, stderr string) {
 	t.Helper()
 	if !strings.Contains(stderr, decisionLine(scopecursor.DecisionAdvanced)) ||
-		!strings.Contains(stderr, `"reason":"`+cursorReasonUnconfirmed+`"`) {
-		t.Fatalf("stderr = %q, want advanced with reason %s", stderr, cursorReasonUnconfirmed)
+		!strings.Contains(stderr, `"reason":"other"`) {
+		t.Fatalf("stderr = %q, want advanced with normalized reason other", stderr)
 	}
 }
 
@@ -145,7 +151,7 @@ func TestHostCursorDegradedCompleteEmitsSentinel(t *testing.T) {
 				outcome = ""
 			}
 			var stderr bytes.Buffer
-			got, update := applyHostCursor(result, outcome, cursor, "fp", time.Now().UTC(), &stderr)
+			got, update := applyHostCursor(context.Background(), result, outcome, cursor, "fp", time.Now().UTC(), cursorTestLogger(&stderr))
 			if got.State != result.State || len(got.Facts) != len(result.Facts) {
 				t.Fatalf("result = %q/%d facts, want full %q/%d", got.State, len(got.Facts), result.State, len(result.Facts))
 			}
@@ -192,7 +198,7 @@ func TestHostCursorSentinelNeverMatchesUnchanged(t *testing.T) {
 		t.Run("clean after sentinel/"+name, func(t *testing.T) {
 			t.Parallel()
 			var stderr bytes.Buffer
-			got, update := applyHostCursor(clean, digest, hostCursor{found: true, state: state}, "fp", now, &stderr)
+			got, update := applyHostCursor(context.Background(), clean, digest, hostCursor{found: true, state: state}, "fp", now, cursorTestLogger(&stderr))
 			if got.State != sdk.ResultComplete || len(got.Facts) != 1 {
 				t.Fatalf("state = %q facts = %d, want full complete", got.State, len(got.Facts))
 			}
@@ -200,20 +206,20 @@ func TestHostCursorSentinelNeverMatchesUnchanged(t *testing.T) {
 				t.Fatalf("update = %+v, want advance to %q", update, digest)
 			}
 			if !strings.Contains(stderr.String(), decisionLine(scopecursor.DecisionMiss)) ||
-				!strings.Contains(stderr.String(), `"reason":"`+cursorReasonUnconfirmedSentinel+`"`) {
-				t.Fatalf("stderr = %q, want miss with reason %s", stderr.String(), cursorReasonUnconfirmedSentinel)
+				!strings.Contains(stderr.String(), `"reason":"other"`) {
+				t.Fatalf("stderr = %q, want miss with normalized reason other", stderr.String())
 			}
 		})
 		t.Run("contrived matching digest/"+name, func(t *testing.T) {
 			t.Parallel()
-			got, _ := applyHostCursor(clean, cursorUnconfirmedSentinel, hostCursor{found: true, state: state}, "fp", now, io.Discard)
+			got, _ := applyHostCursor(context.Background(), clean, cursorUnconfirmedSentinel, hostCursor{found: true, state: state}, "fp", now, nil)
 			if got.State == sdk.ResultUnchanged {
 				t.Fatal("stored sentinel matched as unchanged on contrived digest")
 			}
 		})
 		t.Run("degraded after sentinel/"+name, func(t *testing.T) {
 			t.Parallel()
-			got, update := applyHostCursor(degraded, digest, hostCursor{found: true, state: state}, "fp", now, io.Discard)
+			got, update := applyHostCursor(context.Background(), degraded, digest, hostCursor{found: true, state: state}, "fp", now, nil)
 			if got.State == sdk.ResultUnchanged || got.Generation.FreshnessHint != "" {
 				t.Fatalf("degraded after sentinel = %q hint=%q, want degraded with empty hint", got.State, got.Generation.FreshnessHint)
 			}
@@ -266,8 +272,8 @@ func TestHostCursorCleanDegradedCleanRecoveryRegression(t *testing.T) {
 		if claim3.cursor.CursorValue != claim1.cursor.CursorValue {
 			t.Fatalf("claim 3 cursor = %q, want clean digest %q", claim3.cursor.CursorValue, claim1.cursor.CursorValue)
 		}
-		if !strings.Contains(claim3.stderr, `"reason":"`+cursorReasonUnconfirmedSentinel+`"`) {
-			t.Fatalf("claim 3 stderr = %q, want miss reason %s", claim3.stderr, cursorReasonUnconfirmedSentinel)
+		if !strings.Contains(claim3.stderr, `"reason":"other"`) {
+			t.Fatalf("claim 3 stderr = %q, want miss with normalized reason other", claim3.stderr)
 		}
 		if claim2.result.Generation.FreshnessHint != "" {
 			t.Fatalf("claim 2 freshness_hint = %q, want empty", claim2.result.Generation.FreshnessHint)
@@ -295,29 +301,29 @@ func TestHostCursorCleanDegradedCleanRecoveryRegression(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				// Claim 1: clean(A).
-				got1, upd1 := applyHostCursor(cleanA, digestA, hostCursor{}, "fp", now, io.Discard)
+				got1, upd1 := applyHostCursor(context.Background(), cleanA, digestA, hostCursor{}, "fp", now, nil)
 				if got1.State != sdk.ResultComplete || upd1 == nil || upd1.CursorValue != digestA {
 					t.Fatalf("claim 1 = %q/%+v, want complete advancing to %q", got1.State, upd1, digestA)
 				}
 				state := scopecursor.State{CursorValue: upd1.CursorValue, Metadata: upd1.Metadata}
 
 				// Claim 2: degraded complete(B) commits and advances to sentinel.
-				got2, upd2 := applyHostCursor(degradedB, digestA, hostCursor{found: true, state: state}, "fp", now.Add(time.Minute), io.Discard)
+				got2, upd2 := applyHostCursor(context.Background(), degradedB, digestA, hostCursor{found: true, state: state}, "fp", now.Add(time.Minute), nil)
 				if upd2 != nil && !upd2.Hold {
 					state = scopecursor.State{CursorValue: upd2.CursorValue, Metadata: upd2.Metadata}
 				}
 
 				// Claim 3: clean(A) must commit in full, never ResultUnchanged.
 				var stderr bytes.Buffer
-				got3, upd3 := applyHostCursor(cleanA, digestA, hostCursor{found: true, state: state}, "fp", now.Add(2*time.Minute), &stderr)
+				got3, upd3 := applyHostCursor(context.Background(), cleanA, digestA, hostCursor{found: true, state: state}, "fp", now.Add(2*time.Minute), cursorTestLogger(&stderr))
 				if got3.State != sdk.ResultComplete || len(got3.Facts) != len(cleanA.Facts) {
 					t.Fatalf("claim 3 = %q/%d facts, want full complete (not unchanged)", got3.State, len(got3.Facts))
 				}
 				if upd3 == nil || upd3.Hold || upd3.CursorValue != digestA {
 					t.Fatalf("claim 3 update = %+v, want clean advance to %q", upd3, digestA)
 				}
-				if !strings.Contains(stderr.String(), `"reason":"`+cursorReasonUnconfirmedSentinel+`"`) {
-					t.Fatalf("claim 3 stderr = %q, want miss reason %s", stderr.String(), cursorReasonUnconfirmedSentinel)
+				if !strings.Contains(stderr.String(), `"reason":"other"`) {
+					t.Fatalf("claim 3 stderr = %q, want miss with normalized reason other", stderr.String())
 				}
 				if got2.Generation.FreshnessHint != "" {
 					t.Fatalf("claim 2 freshness_hint = %q, want empty", got2.Generation.FreshnessHint)
@@ -336,7 +342,7 @@ func TestHostCursorNeverOnRetryableOrTerminal(t *testing.T) {
 
 	cursor := hostCursor{found: true, state: scopecursor.State{CursorValue: "gcp:x", Metadata: scopecursor.NewMetadata("fp", cursorDigestVersion, time.Now().UTC(), nil)}}
 	for _, state := range []sdk.ResultState{sdk.ResultRetryable, sdk.ResultTerminal} {
-		if _, update := applyHostCursor(sdk.Result{State: state}, "gcp:x", cursor, "fp", time.Now().UTC(), io.Discard); update != nil {
+		if _, update := applyHostCursor(context.Background(), sdk.Result{State: state}, "gcp:x", cursor, "fp", time.Now().UTC(), nil); update != nil {
 			t.Fatalf("%s update = %+v, want nil", state, update)
 		}
 	}

@@ -12,8 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpruntime"
-	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 // attachTelemetryWithinBudget attaches the telemetry delta only while the

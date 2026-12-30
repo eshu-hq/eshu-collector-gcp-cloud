@@ -4,18 +4,19 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
-	"github.com/eshu-hq/eshu-collector-gcp-cloud/internal/scopecursor"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
+	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
 
 // The host-owned scope cursor (eshu-hq/eshu#13386) is a Class D canonical
@@ -168,9 +169,9 @@ func cursorConfigFingerprint(plan stdioPlan, parentScopeKind, parentScopeID stri
 //     younger than the backstop becomes unchanged with the cursor preserved.
 //   - any other clean complete result emits in full and advances the
 //     cursor to its digest with fresh guard metadata.
-func applyHostCursor(result sdk.Result, outcomeDigest string, cursor hostCursor, configFingerprint string, now time.Time, stderr io.Writer) (sdk.Result, *scopecursor.Update) {
+func applyHostCursor(ctx context.Context, result sdk.Result, outcomeDigest string, cursor hostCursor, configFingerprint string, now time.Time, logger *slog.Logger) (sdk.Result, *scopecursor.Update) {
 	if cursor.invalidReason != "" {
-		scopecursor.LogDecision(stderr, scopecursor.DecisionIgnoredInvalid, cursor.invalidReason)
+		scopecursor.LogDecisionContext(ctx, logger, scopecursor.DecisionIgnoredInvalid, cursor.invalidReason)
 	}
 	switch result.State {
 	case sdk.ResultRetryable, sdk.ResultTerminal:
@@ -179,12 +180,12 @@ func applyHostCursor(result sdk.Result, outcomeDigest string, cursor hostCursor,
 		// Only the legacy freshness.previousDigest path reaches here, and
 		// only without a valid host cursor: it confirms nothing about the
 		// cursor, so the host's stored state is left as it is.
-		scopecursor.LogDecision(stderr, scopecursor.DecisionUnchanged, "previous_digest")
+		scopecursor.LogDecisionContext(ctx, logger, scopecursor.DecisionUnchanged, "previous_digest")
 		return result, nil
 	}
 	if degradedResult(result) || outcomeDigest == "" {
 		result.Generation.FreshnessHint = ""
-		scopecursor.LogDecision(stderr, scopecursor.DecisionAdvanced, cursorReasonUnconfirmed)
+		scopecursor.LogDecisionContext(ctx, logger, scopecursor.DecisionAdvanced, cursorReasonUnconfirmed)
 		return result, &scopecursor.Update{CursorValue: cursorUnconfirmedSentinel}
 	}
 	decision, reason := scopecursor.DecisionAdvanced, ""
@@ -200,13 +201,13 @@ func applyHostCursor(result sdk.Result, outcomeDigest string, cursor hostCursor,
 	case cursor.state.CursorValue == outcomeDigest:
 		unchanged, _ := unchangedOutcome(result.Claim, cursor.state.CursorValue, outcomeDigest)
 		unchanged.Statuses = []sdk.Status{{Class: sdk.StatusProgress, FactCount: 0}}
-		scopecursor.LogDecision(stderr, scopecursor.DecisionUnchanged, "")
+		scopecursor.LogDecisionContext(ctx, logger, scopecursor.DecisionUnchanged, "")
 		return unchanged, &scopecursor.Update{
 			CursorValue: cursor.state.CursorValue,
 			Metadata:    maps.Clone(cursor.state.Metadata),
 		}
 	}
-	scopecursor.LogDecision(stderr, decision, reason)
+	scopecursor.LogDecisionContext(ctx, logger, decision, reason)
 	return result, &scopecursor.Update{
 		CursorValue: outcomeDigest,
 		Metadata:    scopecursor.NewMetadata(configFingerprint, cursorDigestVersion, now, nil),
