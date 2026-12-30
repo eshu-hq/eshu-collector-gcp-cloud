@@ -9,7 +9,7 @@ name: ci
 # govulncheck/gosec issue-filing behavior.
 #
 # Stable job names: the reusable's inner lanes are lint, test, race, shell,
-# image, boundary, govulncheck, gosec, actionlint, ci-complete — identical to
+# image, boundary, govulncheck, gosec, actionlint, docs-check, ci-complete — identical to
 # the in-repo lanes they replace. `ci-complete` (the local aggregator below)
 # is the only context the main ruleset requires; the reusable's inner
 # `go-ci / ci-complete` is informational. No static gates: lanes judge the
