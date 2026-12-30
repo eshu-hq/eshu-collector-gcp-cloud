@@ -61,8 +61,18 @@ func cursorConfig(input string, extra map[string]any) map[string]any {
 
 func runCursorClaim(t *testing.T, claim sdk.Claim, config map[string]any) cursorWire {
 	t.Helper()
+	return runCursorClaimWithTrace(t, claim, config, nil)
+}
+
+func runCursorClaimWithTrace(t *testing.T, claim sdk.Claim, config map[string]any, tc *sdk.TraceContext) cursorWire {
+	t.Helper()
 	var stdin bytes.Buffer
-	request := sdkRequest{ProtocolVersion: sdk.ProtocolVersionV1Alpha1, Claim: claim, Config: config}
+	request := sdkRequest{
+		ProtocolVersion: sdk.ProtocolVersionV1Alpha1,
+		Claim:           claim,
+		Config:          config,
+		TraceContext:    tc,
+	}
 	if err := json.NewEncoder(&stdin).Encode(request); err != nil {
 		t.Fatalf("json.Encode(request) error = %v", err)
 	}
@@ -96,11 +106,68 @@ func hostCursorFrom(update *scopecursor.Update) map[string]any {
 	}
 }
 
-func decisionLine(decision scopecursor.Decision) string {
-	return `"cursor_decision":"` + string(decision) + `"`
+func cursorDecisionRecords(stderr string) []map[string]any {
+	var records []map[string]any
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) != nil {
+			continue
+		}
+		if rec["event"] == "scope_cursor" {
+			records = append(records, rec)
+		}
+	}
+	return records
+}
+
+func requireCursorDecision(t *testing.T, stderr string, decision scopecursor.Decision, wantReason string) map[string]any {
+	t.Helper()
+	records := cursorDecisionRecords(stderr)
+	for _, rec := range records {
+		if rec["cursor_decision"] != string(decision) {
+			continue
+		}
+		gotReason, _ := rec["reason"].(string)
+		if gotReason != wantReason {
+			t.Fatalf("scope_cursor decision %q reason = %q, want %q (record %v)", decision, gotReason, wantReason, rec)
+		}
+		return rec
+	}
+	t.Fatalf("stderr missing scope_cursor record with cursor_decision=%q reason=%q (records %v)\nstderr:\n%s",
+		decision, wantReason, records, stderr)
+	return nil
+}
+
+func requireCanonicalCursorDecision(t *testing.T, stderr string, decision scopecursor.Decision, wantReason, wantTraceID string) map[string]any {
+	t.Helper()
+	rec := requireCursorDecision(t, stderr, decision, wantReason)
+	if rec["severity_text"] != "INFO" {
+		t.Fatalf("scope_cursor severity_text = %v, want INFO (record %v)", rec["severity_text"], rec)
+	}
+	if rec["service_name"] != "eshu-collector-gcp-cloud" {
+		t.Fatalf("scope_cursor service_name = %v, want eshu-collector-gcp-cloud (record %v)", rec["service_name"], rec)
+	}
+	if wantTraceID != "" {
+		if rec["trace_id"] != wantTraceID {
+			t.Fatalf("scope_cursor trace_id = %v, want %q (record %v)", rec["trace_id"], wantTraceID, rec)
+		}
+		if spanID, _ := rec["span_id"].(string); spanID == "" {
+			t.Fatalf("scope_cursor span_id = %v, want non-empty (record %v)", rec["span_id"], rec)
+		}
+	}
+	return rec
 }
 
 func requireFullEmit(t *testing.T, wire cursorWire, decision scopecursor.Decision) {
+	t.Helper()
+	requireFullEmitWithReason(t, wire, decision, "", "")
+}
+
+func requireFullEmitWithReason(t *testing.T, wire cursorWire, decision scopecursor.Decision, wantReason, wantTraceID string) {
 	t.Helper()
 	if wire.result.State != sdk.ResultComplete || len(wire.result.Facts) == 0 {
 		t.Fatalf("state = %q facts = %d, want complete with facts", wire.result.State, len(wire.result.Facts))
@@ -108,9 +175,7 @@ func requireFullEmit(t *testing.T, wire cursorWire, decision scopecursor.Decisio
 	if wire.cursor == nil || wire.cursor.Hold || wire.cursor.CursorValue != wire.result.Generation.FreshnessHint {
 		t.Fatalf("cursor = %+v, want advance to digest %q", wire.cursor, wire.result.Generation.FreshnessHint)
 	}
-	if !strings.Contains(wire.stderr, decisionLine(decision)) {
-		t.Fatalf("stderr missing %s: %q", decision, wire.stderr)
-	}
+	requireCanonicalCursorDecision(t, wire.stderr, decision, wantReason, wantTraceID)
 }
 
 // TestHostCursorFirstClaimAdvances proves a claim without a host cursor
@@ -166,9 +231,7 @@ func TestHostCursorSecondClaimUnchanged(t *testing.T) {
 			t.Fatalf("metadata[%s] = %q, want preserved %q", key, got, want)
 		}
 	}
-	if !strings.Contains(second.stderr, decisionLine(scopecursor.DecisionUnchanged)) {
-		t.Fatalf("stderr missing unchanged decision: %q", second.stderr)
-	}
+	requireCanonicalCursorDecision(t, second.stderr, scopecursor.DecisionUnchanged, "", "")
 	if _, present := stderrHealth(t, second.stderr)["last_success_at"]; present {
 		t.Fatal("cursor-unchanged claim advanced last_success_at")
 	}
@@ -186,14 +249,15 @@ func TestHostCursorGuardsForceFullEmit(t *testing.T) {
 		name     string
 		mutate   func(map[string]string)
 		decision scopecursor.Decision
+		reason   string
 	}{
-		{"config fingerprint changed", func(m map[string]string) { m[scopecursor.MetaConfigFingerprint] = strings.Repeat("0", 64) }, scopecursor.DecisionMiss},
-		{"digest version changed", func(m map[string]string) { m[scopecursor.MetaDigestVersion] = "gcp-cloud-cursor-v0" }, scopecursor.DecisionMiss},
-		{"guards missing", func(m map[string]string) { delete(m, scopecursor.MetaConfigFingerprint) }, scopecursor.DecisionMiss},
+		{"config fingerprint changed", func(m map[string]string) { m[scopecursor.MetaConfigFingerprint] = strings.Repeat("0", 64) }, scopecursor.DecisionMiss, "other"},
+		{"digest version changed", func(m map[string]string) { m[scopecursor.MetaDigestVersion] = "gcp-cloud-cursor-v0" }, scopecursor.DecisionMiss, "other"},
+		{"guards missing", func(m map[string]string) { delete(m, scopecursor.MetaConfigFingerprint) }, scopecursor.DecisionMiss, "other"},
 		{"full_at 25h old", func(m map[string]string) {
 			m[scopecursor.MetaFullAt] = time.Now().UTC().Add(-25 * time.Hour).Format(time.RFC3339)
-		}, scopecursor.DecisionBackstopForced},
-		{"full_at missing", func(m map[string]string) { delete(m, scopecursor.MetaFullAt) }, scopecursor.DecisionBackstopForced},
+		}, scopecursor.DecisionBackstopForced, ""},
+		{"full_at missing", func(m map[string]string) { delete(m, scopecursor.MetaFullAt) }, scopecursor.DecisionBackstopForced, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -204,10 +268,10 @@ func TestHostCursorGuardsForceFullEmit(t *testing.T) {
 				update.Metadata[key] = value
 			}
 			tc.mutate(update.Metadata)
-			wire := runCursorClaim(t, cursorClaim(1), cursorConfig("../../testdata/complete.json", map[string]any{
+			wire := runCursorClaimWithTrace(t, cursorClaim(1), cursorConfig("../../testdata/complete.json", map[string]any{
 				scopecursor.HostConfigKey: hostCursorFrom(&update),
-			}))
-			requireFullEmit(t, wire, tc.decision)
+			}), &sdk.TraceContext{Traceparent: testTraceparent})
+			requireFullEmitWithReason(t, wire, tc.decision, tc.reason, testTraceID)
 			if got := wire.cursor.Metadata[scopecursor.MetaConfigFingerprint]; got != first.cursor.Metadata[scopecursor.MetaConfigFingerprint] {
 				t.Fatalf("advanced config_fingerprint = %q, want the effective %q", got, first.cursor.Metadata[scopecursor.MetaConfigFingerprint])
 			}
@@ -239,8 +303,8 @@ func TestHostCursorConfigChangeForcesFullEmit(t *testing.T) {
 	first := runCursorClaim(t, cursorClaim(0), cursorConfig("../../testdata/complete.json", nil))
 	config := cursorConfig("../../testdata/complete.json", map[string]any{scopecursor.HostConfigKey: hostCursorFrom(first.cursor)})
 	config["source"] = map[string]any{"input": "../../testdata/complete.json", "sourceURI": "https://example.invalid/source/gcp-cloud-other"}
-	wire := runCursorClaim(t, cursorClaim(1), config)
-	requireFullEmit(t, wire, scopecursor.DecisionMiss)
+	wire := runCursorClaimWithTrace(t, cursorClaim(1), config, &sdk.TraceContext{Traceparent: testTraceparent})
+	requireFullEmitWithReason(t, wire, scopecursor.DecisionMiss, "other", testTraceID)
 	if wire.cursor.Metadata[scopecursor.MetaConfigFingerprint] == first.cursor.Metadata[scopecursor.MetaConfigFingerprint] {
 		t.Fatal("source URI change kept the same config_fingerprint")
 	}
@@ -323,9 +387,7 @@ func TestHostCursorMalformedFailsOpen(t *testing.T) {
 			t.Parallel()
 			wire := runCursorClaim(t, cursorClaim(0), cursorConfig("../../testdata/complete.json", map[string]any{scopecursor.HostConfigKey: tc.cursor}))
 			requireFullEmit(t, wire, scopecursor.DecisionMiss)
-			if !strings.Contains(wire.stderr, decisionLine(scopecursor.DecisionIgnoredInvalid)) || !strings.Contains(wire.stderr, `"reason":"`+tc.reason+`"`) {
-				t.Fatalf("stderr = %q, want ignored_invalid with reason %s", wire.stderr, tc.reason)
-			}
+			requireCanonicalCursorDecision(t, wire.stderr, scopecursor.DecisionIgnoredInvalid, tc.reason, "")
 		})
 	}
 }

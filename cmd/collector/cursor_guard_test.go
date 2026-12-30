@@ -56,10 +56,7 @@ func requireSentinelUpdate(t *testing.T, update *scopecursor.Update) {
 
 func requireSentinelStderr(t *testing.T, stderr string) {
 	t.Helper()
-	if !strings.Contains(stderr, decisionLine(scopecursor.DecisionAdvanced)) ||
-		!strings.Contains(stderr, `"reason":"other"`) {
-		t.Fatalf("stderr = %q, want advanced with normalized reason other", stderr)
-	}
+	requireCursorDecision(t, stderr, scopecursor.DecisionAdvanced, "other")
 }
 
 // hostApplyCursor models core Eshu's collector_scope_cursors update:
@@ -104,7 +101,7 @@ func TestHostCursorPartialClaimEmitsSentinel(t *testing.T) {
 	if got := string(first.keys["cursor"]); got != `{"cursor_value":"gcp-cloud-unconfirmed"}` {
 		t.Fatalf("cursor = %s, want {\"cursor_value\":\"gcp-cloud-unconfirmed\"}", got)
 	}
-	requireSentinelStderr(t, first.stderr)
+	requireCanonicalCursorDecision(t, first.stderr, scopecursor.DecisionAdvanced, "other", "")
 
 	// A second consecutive partial receiving the stored sentinel stays partial
 	// and never reports unchanged.
@@ -205,10 +202,7 @@ func TestHostCursorSentinelNeverMatchesUnchanged(t *testing.T) {
 			if update == nil || update.Hold || update.CursorValue != digest {
 				t.Fatalf("update = %+v, want advance to %q", update, digest)
 			}
-			if !strings.Contains(stderr.String(), decisionLine(scopecursor.DecisionMiss)) ||
-				!strings.Contains(stderr.String(), `"reason":"other"`) {
-				t.Fatalf("stderr = %q, want miss with normalized reason other", stderr.String())
-			}
+			requireCursorDecision(t, stderr.String(), scopecursor.DecisionMiss, "other")
 		})
 		t.Run("contrived matching digest/"+name, func(t *testing.T) {
 			t.Parallel()
@@ -265,15 +259,12 @@ func TestHostCursorCleanDegradedCleanRecoveryRegression(t *testing.T) {
 		if claim3.result.State == sdk.ResultUnchanged {
 			t.Fatal("claim 3 wrongly emitted ResultUnchanged after partial claim 2 (stale cursor)")
 		}
-		requireFullEmit(t, claim3, scopecursor.DecisionMiss)
+		requireFullEmitWithReason(t, claim3, scopecursor.DecisionMiss, "other", "")
 		if len(claim3.result.Facts) != len(claim1.result.Facts) {
 			t.Fatalf("claim 3 facts = %d, want full %d", len(claim3.result.Facts), len(claim1.result.Facts))
 		}
 		if claim3.cursor.CursorValue != claim1.cursor.CursorValue {
 			t.Fatalf("claim 3 cursor = %q, want clean digest %q", claim3.cursor.CursorValue, claim1.cursor.CursorValue)
-		}
-		if !strings.Contains(claim3.stderr, `"reason":"other"`) {
-			t.Fatalf("claim 3 stderr = %q, want miss with normalized reason other", claim3.stderr)
 		}
 		if claim2.result.Generation.FreshnessHint != "" {
 			t.Fatalf("claim 2 freshness_hint = %q, want empty", claim2.result.Generation.FreshnessHint)
@@ -322,9 +313,7 @@ func TestHostCursorCleanDegradedCleanRecoveryRegression(t *testing.T) {
 				if upd3 == nil || upd3.Hold || upd3.CursorValue != digestA {
 					t.Fatalf("claim 3 update = %+v, want clean advance to %q", upd3, digestA)
 				}
-				if !strings.Contains(stderr.String(), `"reason":"other"`) {
-					t.Fatalf("claim 3 stderr = %q, want miss with normalized reason other", stderr.String())
-				}
+				requireCursorDecision(t, stderr.String(), scopecursor.DecisionMiss, "other")
 				if got2.Generation.FreshnessHint != "" {
 					t.Fatalf("claim 2 freshness_hint = %q, want empty", got2.Generation.FreshnessHint)
 				}
@@ -372,7 +361,7 @@ func TestPreviousDigestStillWorksWithoutCursor(t *testing.T) {
 	config := cursorConfig("../../testdata/complete.json", map[string]any{
 		"freshness": map[string]any{"previousDigest": first.result.Generation.FreshnessHint},
 	})
-	wire := runCursorClaim(t, cursorClaim(1), config)
+	wire := runCursorClaimWithTrace(t, cursorClaim(1), config, &sdk.TraceContext{Traceparent: testTraceparent})
 	if wire.result.State != sdk.ResultUnchanged || len(wire.result.Facts) != 0 || len(wire.result.Statuses) != 0 {
 		t.Fatalf("result = %+v, want the legacy unchanged shape", wire.result)
 	}
@@ -382,6 +371,7 @@ func TestPreviousDigestStillWorksWithoutCursor(t *testing.T) {
 	if _, present := wire.keys["cursor"]; present {
 		t.Fatal("legacy unchanged emitted a cursor")
 	}
+	requireCanonicalCursorDecision(t, wire.stderr, scopecursor.DecisionUnchanged, "other", testTraceID)
 }
 
 // TestValidCursorOverridesPreviousDigest proves a valid host cursor
