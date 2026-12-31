@@ -10,12 +10,12 @@ legitimately skipped.
 
 | PR changes | Lanes that run |
 |---|---|
-| Go sources, `go.mod`, `go.sum` | `lint`, `test`, `race` (+ coverage), `boundary`, `gosec` |
+| Go sources, `go.mod`, `go.sum` | `lint`, `test`, `conformance`, `race` (+ coverage), `image`, `gosec`, `docs-check`, `public-hygiene` |
 | `go.mod` / `go.sum` / `.golangci.yml` | above plus `govulncheck` |
-| `**/testdata/**`, `**/*.json` fixtures | `test` only |
-| `**/*.sh` | `shell` only |
-| `.github/workflows/**` | `actionlint` plus the Go lanes |
-| Docs only (`*.md`, `LICENSE`, `CODEOWNERS`) | no lanes |
+| `testdata/**`, `**/testdata/**`, `**/*.json` fixtures | `test`, `conformance`, `docs-check`, `public-hygiene` (plus `image` for `testdata/**`) |
+| `**/*.sh` | `shell`, `docs-check`, `public-hygiene` |
+| `.github/workflows/**` | `actionlint` plus the Go, shell, conformance, docs-check, and public-hygiene lanes |
+| Docs only (`*.md`, `LICENSE`, `CODEOWNERS`) | `docs-check`, `public-hygiene` |
 
 The `image` lane builds the `Dockerfile` collector image on PRs that change
 what it embeds; it replaced the vacuous-image `boundary` proof, which is
@@ -26,11 +26,11 @@ Pushes to `main` run every lane. A weekly schedule runs the `govulncheck` and
 
 ## Local checks
 
-`make ci` runs the `lint`, `test`, and `race` lane commands. The lint lane is
+`make ci` runs the `lint`, `test`, and `race` lane commands. Run the offline
+producer fixture conformance lane locally with
+`go test ./... -run TestProducerFixtureConformance -count=1`. The lint lane is
 `go vet`, `golangci-lint run` with the committed `.golangci.yml` (org set:
-govet, staticcheck, ineffassign, unused, errcheck; gofumpt formatting —
-golangci-lint v2 folds gosimple's S-checks into staticcheck, proven by an
-S1002 probe),
+govet, staticcheck, ineffassign, unused, errcheck; gofumpt formatting),
 `go mod tidy` drift, and the 500-line cap on `.go` files (plain `wc -l`, no
 allowlist). Coverage must stay at or above `COVERAGE_FLOOR=90` percent of
 statements; the floor only rises.

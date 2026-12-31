@@ -97,6 +97,11 @@ See also the central [Eshu documentation](https://github.com/eshu-hq/eshu/blob/m
 ## Development
 
 Run `make ci` to run lint, tests, and the race detector the same way CI does.
+Run the offline producer fixture conformance check directly with:
+
+```bash
+go test ./... -run TestProducerFixtureConformance -count=1
+```
 
 ## Contributing and license
 

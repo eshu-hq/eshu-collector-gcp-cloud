@@ -9,9 +9,9 @@ name: ci
 # govulncheck/gosec issue-filing behavior.
 #
 # Stable job names: the reusable's inner lanes are lint, test, race, shell,
-# image, boundary, govulncheck, gosec, actionlint, ci-complete — identical to
-# the in-repo lanes they replace. `ci-complete` (the local aggregator below)
-# is the only context the main ruleset requires; the reusable's inner
+# image, boundary, conformance, govulncheck, gosec, actionlint, docs-check,
+# public-hygiene, ci-complete. `ci-complete` (the local aggregator below) is
+# the only context the main ruleset requires; the reusable's inner
 # `go-ci / ci-complete` is informational. No static gates: lanes judge the
 # code itself, except the 500-line .go file cap (plain wc -l in the reusable
 # lint lane). The Dockerfile and cmd/ ship the collector image, so run-image
@@ -68,12 +68,13 @@ jobs:
               # the Go lanes, not just the fixture lane.
               - 'manifest.yaml'
             fixtures:
-              # Every entry is test-consumed (grep-proven): extractor
-              # *_fixture_test.go files os.ReadFile testdata/*.json,
-              # gcpruntime doc_pin_test.go reads ../gcpcloud/testdata,
-              # proof_*_test.go read gcpruntime/testdata, and the cmd
-              # smoke path plus manifest tests read testdata/complete.json
-              # and manifest.yaml.
+              # Every entry is test-consumed: extractor *_fixture_test.go files
+              # read testdata/*.json, gcpruntime doc_pin_test.go reads
+              # ../gcpcloud/testdata, proof_*_test.go read gcpruntime/testdata,
+              # producer_fixture_conformance_test.go reads testdata/conformance/**,
+              # and the cmd smoke path plus manifest tests read
+              # testdata/complete.json and manifest.yaml.
+              - 'testdata/**'
               - '**/testdata/**'
               - '**/*.json'
               - 'manifest.yaml'
@@ -97,9 +98,9 @@ jobs:
               - 'go.sum'
             misc:
               # Fail-closed catch-all: anything not classified above runs
-              # the full Go lanes (lint+test+race). Docs stay skipped so a
-              # docs-only PR keeps passing vacuously (probe #3); every
-              # classified pattern is negated too so narrow lanes keep
+              # the full Go lanes (lint+test+race). Docs-only PRs skip the
+              # Go lanes while still running docs-check and public-hygiene;
+              # every classified pattern is negated too so narrow lanes keep
               # their shape. This classifies Makefile,
               # .github/dependabot.yml, and all future file types.
               - '**'
@@ -110,6 +111,7 @@ jobs:
               - '!go.mod'
               - '!go.sum'
               - '!.golangci.yml'
+              - '!testdata/**'
               - '!**/testdata/**'
               - '!**/*.json'
               - '!**/*.sh'
@@ -122,7 +124,7 @@ jobs:
   go-ci:
     name: go-ci
     needs: [changes]
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@84ec542767d3c917279e78f09f7a8b15092ce055 # v3
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@343f038577d14aee2ea588ee4b85827cc0467a9c # v3
     with:
       module: gcp-cloud
       working-directory: .
@@ -136,6 +138,8 @@ jobs:
       run-image: ${{ github.event_name != 'pull_request' || needs.changes.outputs.image == 'true' || needs.changes.outputs.go == 'true' }}
       run-lint: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflow == 'true' }}
       run-test: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflow == 'true' }}
+      run-conformance: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflow == 'true' }}
+      conformance-command: 'go test ./... -run TestProducerFixtureConformance -count=1'
       run-race: ${{ github.event_name != 'pull_request' || needs.changes.outputs.go == 'true' || needs.changes.outputs.deps == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflow == 'true' }}
       run-shell: ${{ github.event_name != 'pull_request' || needs.changes.outputs.shell == 'true' || needs.changes.outputs.workflow == 'true' }}
       run-boundary: false
