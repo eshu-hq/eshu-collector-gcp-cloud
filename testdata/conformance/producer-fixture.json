@@ -1,0 +1,832 @@
+{
+  "claim": {
+    "attempt": 1,
+    "collector_kind": "gcp",
+    "component_id": "collector-gcp-cloud",
+    "config_handle": "component-config:gcp-cloud-conformance",
+    "deadline": "2026-06-09T13:00:00Z",
+    "fencing_token": "1",
+    "generation_id": "canonical-generation-f033e130106256fe",
+    "instance_id": "gcp-cloud-conformance",
+    "scope": {
+      "id": "gcp:project:example-project:mixed:resource:global",
+      "kind": "account"
+    },
+    "source_run_id": "gen-conformance-1",
+    "source_system": "gcp",
+    "work_item_id": "work-conformance-1"
+  },
+  "facts": [
+    {
+      "kind": "gcp_cloud_relationship",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "location_bucket": "global",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "relationship_type": "USES",
+        "source_asset_type": "compute.googleapis.com/Instance",
+        "source_full_resource_name": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "source_project_id": "example-project",
+        "support_state": "supported",
+        "target_asset_type": "storage.googleapis.com/Bucket",
+        "target_full_resource_name": "//storage.googleapis.com/projects/_/buckets/example-bucket",
+        "target_project_id": "_",
+        "update_time": "2026-06-09T11:50:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "0d3fe110e06bf3ea25ba69784160284fe89b15eaa864d4ff2c81b3dbbff502b1",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1|USES|//storage.googleapis.com/projects/_/buckets/example-bucket",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "0d3fe110e06bf3ea25ba69784160284fe89b15eaa864d4ff2c81b3dbbff502b1"
+    },
+    {
+      "kind": "gcp_cloud_resource",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "ancestors": [
+          "projects/123456789",
+          "organizations/9988776655"
+        ],
+        "asset_type": "storage.googleapis.com/Bucket",
+        "asset_type_family": "mixed",
+        "attributes": null,
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "display_name": "example-bucket",
+        "extension": {
+          "schema_version": "1.0.0"
+        },
+        "folder_numbers": null,
+        "full_resource_name": "//storage.googleapis.com/projects/_/buckets/example-bucket",
+        "labels": {
+          "tier": "archive"
+        },
+        "location": "us-central1",
+        "location_bucket": "global",
+        "organization_number": "9988776655",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "_",
+        "project_number": "123456789",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "state": "",
+        "update_time": "2026-06-09T11:50:00Z",
+        "update_time_present": true
+      },
+      "schema_version": "1.1.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "00c976a3034e812b089ac2d13751273b139dce1b1b9c0ad5a57d3ee5f088c190",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//storage.googleapis.com/projects/_/buckets/example-bucket",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "00c976a3034e812b089ac2d13751273b139dce1b1b9c0ad5a57d3ee5f088c190"
+    },
+    {
+      "kind": "gcp_cloud_resource",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "ancestors": [
+          "projects/123456789",
+          "organizations/9988776655"
+        ],
+        "asset_type": "run.googleapis.com/Service",
+        "asset_type_family": "mixed",
+        "attributes": {
+          "container_count": 1
+        },
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "display_name": "checkout",
+        "extension": {
+          "schema_version": "1.0.0"
+        },
+        "folder_numbers": null,
+        "full_resource_name": "//run.googleapis.com/projects/example-project/locations/us-central1/services/checkout",
+        "labels": null,
+        "location": "us-central1",
+        "location_bucket": "global",
+        "organization_number": "9988776655",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "project_number": "123456789",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "state": "",
+        "update_time": "2026-06-09T11:50:00Z",
+        "update_time_present": true
+      },
+      "schema_version": "1.1.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "31a0bc706853bab3560e7aaf3e04ba00a6a191f0572370cda177282a7d6af92b",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//run.googleapis.com/projects/example-project/locations/us-central1/services/checkout",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "31a0bc706853bab3560e7aaf3e04ba00a6a191f0572370cda177282a7d6af92b"
+    },
+    {
+      "kind": "gcp_cloud_resource",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "ancestors": [
+          "projects/123456789",
+          "organizations/9988776655"
+        ],
+        "asset_type": "compute.googleapis.com/Instance",
+        "asset_type_family": "mixed",
+        "attributes": {
+          "machine_type": "e2-standard-2",
+          "metadata_keys": [
+            "startup-script"
+          ],
+          "status": "RUNNING"
+        },
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "display_name": "web-1",
+        "extension": {
+          "schema_version": "1.0.0"
+        },
+        "folder_numbers": null,
+        "full_resource_name": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "labels": {
+          "env": "prod",
+          "team": "platform"
+        },
+        "location": "us-central1-a",
+        "location_bucket": "global",
+        "organization_number": "9988776655",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "project_number": "123456789",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "state": "RUNNING",
+        "update_time": "2026-06-09T11:50:00Z",
+        "update_time_present": true
+      },
+      "schema_version": "1.1.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "4569660822e21fcb6c2ae6b5ca27ca702a4971c1f488cc57ea2fcbe856cfc1e7",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "4569660822e21fcb6c2ae6b5ca27ca702a4971c1f488cc57ea2fcbe856cfc1e7"
+    },
+    {
+      "kind": "gcp_cloud_resource",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "ancestors": [
+          "projects/123456789",
+          "organizations/9988776655"
+        ],
+        "asset_type": "iam.googleapis.com/ServiceAccount",
+        "asset_type_family": "mixed",
+        "attributes": {
+          "display_name": "Deployer SA",
+          "email_fingerprint": "sha256:b2502a91dee82cd75bd1dec8e9ffc52b959f7b9f16e537f6b060a8633e6d0ef9"
+        },
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "correlation_anchors": [
+          "sha256:b2502a91dee82cd75bd1dec8e9ffc52b959f7b9f16e537f6b060a8633e6d0ef9"
+        ],
+        "display_name": "Deployer SA",
+        "extension": {
+          "schema_version": "1.0.0"
+        },
+        "folder_numbers": null,
+        "full_resource_name": "//iam.googleapis.com/projects/example-project/serviceAccounts/deployer@example-project.iam.gserviceaccount.com",
+        "labels": null,
+        "location": "global",
+        "location_bucket": "global",
+        "organization_number": "9988776655",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "project_number": "123456789",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "state": "",
+        "update_time": "2026-06-09T11:50:00Z",
+        "update_time_present": true
+      },
+      "schema_version": "1.1.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "7de86e14e91318d608e5290776f1691041f5bc15eff730043467e0aa5e2682a5",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//iam.googleapis.com/projects/example-project/serviceAccounts/deployer@example-project.iam.gserviceaccount.com",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "7de86e14e91318d608e5290776f1691041f5bc15eff730043467e0aa5e2682a5"
+    },
+    {
+      "kind": "gcp_cloud_resource",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "ancestors": [
+          "projects/123456789",
+          "organizations/9988776655"
+        ],
+        "asset_type": "dns.googleapis.com/ResourceRecordSet",
+        "asset_type_family": "mixed",
+        "attributes": null,
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "display_name": "",
+        "extension": {
+          "schema_version": "1.0.0"
+        },
+        "folder_numbers": null,
+        "full_resource_name": "//dns.googleapis.com/projects/example-project/managedZones/example-zone/rrsets/api.example.test./A",
+        "labels": null,
+        "location": "global",
+        "location_bucket": "global",
+        "organization_number": "9988776655",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "project_number": "123456789",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "state": "",
+        "update_time": "2026-06-09T11:50:00Z",
+        "update_time_present": true
+      },
+      "schema_version": "1.1.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "9e9ac047a341816b70907e0585799e13a794bb10fb6f3be7707d77b9d2d88f79",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//dns.googleapis.com/projects/example-project/managedZones/example-zone/rrsets/api.example.test./A",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "9e9ac047a341816b70907e0585799e13a794bb10fb6f3be7707d77b9d2d88f79"
+    },
+    {
+      "kind": "gcp_cloud_resource",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "ancestors": [
+          "projects/123456789",
+          "organizations/9988776655"
+        ],
+        "asset_type": "secretmanager.googleapis.com/Secret",
+        "asset_type_family": "mixed",
+        "attributes": null,
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "display_name": "projects/123456789/secrets/app-config",
+        "extension": {
+          "schema_version": "1.0.0"
+        },
+        "folder_numbers": null,
+        "full_resource_name": "//secretmanager.googleapis.com/projects/example-project/secrets/app-config",
+        "labels": null,
+        "location": "global",
+        "location_bucket": "global",
+        "organization_number": "9988776655",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "project_number": "123456789",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "state": "",
+        "update_time": "2026-06-09T11:50:00Z",
+        "update_time_present": true
+      },
+      "schema_version": "1.1.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "d894bf00c8f0f711180fcd8ccbf53353efa7a41b601bebf504c04f3fb9213e6c",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//secretmanager.googleapis.com/projects/example-project/secrets/app-config",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "d894bf00c8f0f711180fcd8ccbf53353efa7a41b601bebf504c04f3fb9213e6c"
+    },
+    {
+      "kind": "gcp_collection_warning",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "hidden_count": 6,
+        "location_bucket": "global",
+        "outcome": "partial",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "reason": "resource manager tag permission denied",
+        "retryable": false,
+        "warning_kind": "partial_permission"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "6b63a8cecbe70be09db2bfa5a04ddd218f32d4f6cb6e9fa06ecb713a0790e750",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "tags:effective:partial_permission:partial",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "resourcemanager://effectiveTags.list"
+      },
+      "stable_key": "6b63a8cecbe70be09db2bfa5a04ddd218f32d4f6cb6e9fa06ecb713a0790e750"
+    },
+    {
+      "kind": "gcp_dns_record",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "location_bucket": "global",
+        "managed_zone_full_resource_name": "//dns.googleapis.com/projects/example-project/managedZones/example-zone",
+        "managed_zone_project_id": "example-project",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "record_name": "api.example.test.",
+        "record_name_fingerprint": "redacted:hmac-sha256:43e9e4b2ae6d55654bc1e0247f07fd3f42fd274b5abe79ffda5d569e325e3b12",
+        "record_type": "A",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "target_count": 1,
+        "target_fingerprints": [
+          "redacted:hmac-sha256:80fbd502f984447010c2fc54bd7719350c5e0d5ec3f29c8baed0f18eff5cf509"
+        ],
+        "target_truncated": false,
+        "targets": [
+          "203.0.113.10"
+        ],
+        "ttl_seconds": 300,
+        "update_time": "2026-06-09T11:50:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "01a5c72202656aa58867918dfef937f92e56307aaad5f362fe292acf419dbb77",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "A|redacted:hmac-sha256:43e9e4b2ae6d55654bc1e0247f07fd3f42fd274b5abe79ffda5d569e325e3b12",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "01a5c72202656aa58867918dfef937f92e56307aaad5f362fe292acf419dbb77"
+    },
+    {
+      "kind": "gcp_iam_permission_policy",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "broad_role": false,
+        "collector_instance_id": "gcp-cloud-conformance",
+        "condition_present": false,
+        "location_bucket": "global",
+        "principal_fingerprint": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392",
+        "principal_type": "gcp_service_account",
+        "project_id": "example-project",
+        "provider": "gcp_iam",
+        "redaction_policy_version": "secrets_iam_posture_v1",
+        "resource_asset_type": "secretmanager.googleapis.com/Secret",
+        "resource_full_resource_name": "//secretmanager.googleapis.com/projects/example-project/secrets/app-config",
+        "resource_is_secret": true,
+        "role": "roles/secretmanager.secretAccessor"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "91eeefdcfb52c446d7d440b5919d148c30990745285f5c73f50a259e6d26729f",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392|roles/secretmanager.secretAccessor|//secretmanager.googleapis.com/projects/example-project/secrets/app-config",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "91eeefdcfb52c446d7d440b5919d148c30990745285f5c73f50a259e6d26729f"
+    },
+    {
+      "kind": "gcp_iam_permission_policy",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "broad_role": false,
+        "collector_instance_id": "gcp-cloud-conformance",
+        "condition_present": false,
+        "location_bucket": "global",
+        "principal_fingerprint": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392",
+        "principal_type": "gcp_service_account",
+        "project_id": "example-project",
+        "provider": "gcp_iam",
+        "redaction_policy_version": "secrets_iam_posture_v1",
+        "resource_asset_type": "compute.googleapis.com/Instance",
+        "resource_full_resource_name": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "resource_is_secret": false,
+        "role": "roles/compute.viewer"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "bd0f1c5f8572cab83689c29148df2290dd80988f04f36e8196354b9625ad45fe",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392|roles/compute.viewer|//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "bd0f1c5f8572cab83689c29148df2290dd80988f04f36e8196354b9625ad45fe"
+    },
+    {
+      "kind": "gcp_iam_policy_observation",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type": "secretmanager.googleapis.com/Secret",
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "condition_fingerprint": "",
+        "condition_present": false,
+        "content_family": "resource",
+        "etag_fingerprint": "redacted:hmac-sha256:07bcd34389919a06fd169271d301ad4629cd9dddcbfebe96c59dbc6a407962ec",
+        "full_resource_name": "//secretmanager.googleapis.com/projects/example-project/secrets/app-config",
+        "location_bucket": "global",
+        "member_count": 2,
+        "member_principals": [
+          "serviceAccount:reader@example-project.iam.gserviceaccount.com"
+        ],
+        "member_truncated": false,
+        "members": [
+          {
+            "member_class": "serviceAccount",
+            "member_fingerprint": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392"
+          },
+          {
+            "member_class": "user",
+            "member_fingerprint": "redacted:hmac-sha256:f7819cde069fe841fd20ab783fb47e0f934290539fa61bd28b9c0ad9c3f34fb0"
+          }
+        ],
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "role": "roles/secretmanager.secretAccessor",
+        "update_time": "2026-06-09T11:50:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "1c6985ee82118e81e1a084b5af60758f759d67e8613ce53ea997710d67fe756e",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//secretmanager.googleapis.com/projects/example-project/secrets/app-config|roles/secretmanager.secretAccessor",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "1c6985ee82118e81e1a084b5af60758f759d67e8613ce53ea997710d67fe756e"
+    },
+    {
+      "kind": "gcp_iam_policy_observation",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type": "compute.googleapis.com/Instance",
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "condition_fingerprint": "",
+        "condition_present": false,
+        "content_family": "resource",
+        "etag_fingerprint": "redacted:hmac-sha256:bea67e5d0cb51e64ff121a023f1bbca1f9e9884ca4ece4cb62f3e419fb63edf2",
+        "full_resource_name": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "location_bucket": "global",
+        "member_count": 2,
+        "member_principals": [
+          "serviceAccount:reader@example-project.iam.gserviceaccount.com"
+        ],
+        "member_truncated": false,
+        "members": [
+          {
+            "member_class": "serviceAccount",
+            "member_fingerprint": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392"
+          },
+          {
+            "member_class": "user",
+            "member_fingerprint": "redacted:hmac-sha256:f7819cde069fe841fd20ab783fb47e0f934290539fa61bd28b9c0ad9c3f34fb0"
+          }
+        ],
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "role": "roles/compute.viewer",
+        "update_time": "2026-06-09T11:50:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "2950ace13249c54c53040668b5c45bba1ca2bff50cab3f47da938a3607115b4e",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1|roles/compute.viewer",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "2950ace13249c54c53040668b5c45bba1ca2bff50cab3f47da938a3607115b4e"
+    },
+    {
+      "kind": "gcp_iam_policy_observation",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type": "iam.googleapis.com/ServiceAccount",
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "condition_fingerprint": "",
+        "condition_present": false,
+        "content_family": "resource",
+        "etag_fingerprint": "redacted:hmac-sha256:19c7937dc60c277160e8bfe9aadbeb20486a1c04d33212c8ae99d556d4bc6701",
+        "full_resource_name": "//iam.googleapis.com/projects/example-project/serviceAccounts/deployer@example-project.iam.gserviceaccount.com",
+        "location_bucket": "global",
+        "member_count": 1,
+        "member_principals": [
+          "serviceAccount:example-project.svc.id.goog[prod/checkout]"
+        ],
+        "member_truncated": false,
+        "members": [
+          {
+            "member_class": "serviceAccount",
+            "member_fingerprint": "redacted:hmac-sha256:25e932ed9641f437f33e712d47ca11ba5a2e3bbb919e1e86071a4089a07a5a3e"
+          }
+        ],
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "role": "roles/iam.workloadIdentityUser",
+        "update_time": "2026-06-09T11:50:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "4a312cf59d810ba2a2b859460628e97f00c2e592a4a44f23fe17ce9fd2f27670",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//iam.googleapis.com/projects/example-project/serviceAccounts/deployer@example-project.iam.gserviceaccount.com|roles/iam.workloadIdentityUser",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "4a312cf59d810ba2a2b859460628e97f00c2e592a4a44f23fe17ce9fd2f27670"
+    },
+    {
+      "kind": "gcp_iam_principal",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "collector_instance_id": "gcp-cloud-conformance",
+        "location_bucket": "global",
+        "member_class": "serviceAccount",
+        "principal_fingerprint": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392",
+        "principal_type": "gcp_service_account",
+        "project_id": "example-project",
+        "provider": "gcp_iam",
+        "redaction_policy_version": "secrets_iam_posture_v1"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "f867c06c2c656a4622d92bd67c6d7f55b52e978537676efee945d51d684ac88a",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "redacted:hmac-sha256:bb8a0b88eadb0bf5387a5f44b63053a31cc826aff9f621470889d65aa76f6392",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "f867c06c2c656a4622d92bd67c6d7f55b52e978537676efee945d51d684ac88a"
+    },
+    {
+      "kind": "gcp_iam_trust_policy",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "collector_instance_id": "gcp-cloud-conformance",
+        "condition_present": false,
+        "gcp_workload_identity_member_class": "gke_serviceAccount",
+        "gcp_workload_identity_subject_fingerprint": "sha256:01d6da6ea2033db55abd60cb58ccb8fd90010565127ceec4b88be32270ad6a14",
+        "impersonation_mode": "workload_identity",
+        "location_bucket": "global",
+        "project_id": "example-project",
+        "provider": "gcp_iam",
+        "redaction_policy_version": "secrets_iam_posture_v1",
+        "role": "roles/iam.workloadIdentityUser",
+        "target_principal_fingerprint": "redacted:hmac-sha256:aa8dd6a0f4f75a66772e875e907138859d9d2656f51c1867255ad2e23cd27ca7",
+        "target_service_account_cloud_resource_uid": "78d4ac114992cd577be0b192eb33361138c4d8218e50debbe6a1ceaebe87d341",
+        "target_service_account_email_digest": "sha256:b2502a91dee82cd75bd1dec8e9ffc52b959f7b9f16e537f6b060a8633e6d0ef9",
+        "trusted_member_class": "serviceAccount",
+        "trusted_member_fingerprint": "redacted:hmac-sha256:25e932ed9641f437f33e712d47ca11ba5a2e3bbb919e1e86071a4089a07a5a3e"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "35932c982c428d5ce6713767f5fa1a0e9717cb610e6d2f7edfb7c1854605ed73",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "redacted:hmac-sha256:aa8dd6a0f4f75a66772e875e907138859d9d2656f51c1867255ad2e23cd27ca7|redacted:hmac-sha256:25e932ed9641f437f33e712d47ca11ba5a2e3bbb919e1e86071a4089a07a5a3e|roles/iam.workloadIdentityUser",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "35932c982c428d5ce6713767f5fa1a0e9717cb610e6d2f7edfb7c1854605ed73"
+    },
+    {
+      "kind": "gcp_image_reference",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "container_name_fingerprint": "redacted:hmac-sha256:e6f0ba84d11f7246e5fd6e2d97ce9b3bf925f39f9137bfdd9daa9e905cdef5b2",
+        "content_family": "resource",
+        "image_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "image_reference": "us-central1-docker.pkg.dev/example-project/apps/checkout@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "location_bucket": "global",
+        "owning_full_resource_name": "//run.googleapis.com/projects/example-project/locations/us-central1/services/checkout",
+        "owning_project_id": "example-project",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "source_kind": "cloud_run",
+        "tag_digest_confidence": "digest",
+        "update_time": "2026-06-09T11:50:00Z",
+        "workload_name": "checkout"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "8e2f81171da3fa678afa9d931ba9d0aa591f062e336c98a0b4d7dd52d658dc5f",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "image|5d98892daede3c2c2e58315d191dc21ef1b8098d0c8860073d530f517ead3fdd",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "8e2f81171da3fa678afa9d931ba9d0aa591f062e336c98a0b4d7dd52d658dc5f"
+    },
+    {
+      "kind": "gcp_tag_observation",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type": "compute.googleapis.com/Instance",
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "full_resource_name": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "location_bucket": "global",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "source_kind": "label",
+        "tag_keys": [
+          "env",
+          "team"
+        ],
+        "tag_value_fingerprints": {
+          "env": "redacted:hmac-sha256:8b2cac5849591125819425260a1dc18bd542e78ea7c7fe4fcc34fe5025cc3d28",
+          "team": "redacted:hmac-sha256:eea40640bcda868acf0a943a6f4c8cf9801995227c97cf299c650a0e52946e22"
+        },
+        "update_time": "2026-06-09T11:50:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "a17535b5f7451b7040f36ba00f314ed27b534bcc18140416005aa252896062cb",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "a17535b5f7451b7040f36ba00f314ed27b534bcc18140416005aa252896062cb"
+    },
+    {
+      "kind": "gcp_tag_observation",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type": "compute.googleapis.com/Instance",
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "full_resource_name": "//compute.googleapis.com/projects/example-project/zones/us-central1-a/instances/web-1",
+        "location_bucket": "global",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "example-project",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "source_kind": "direct",
+        "tag_inheritance_state": {
+          "123456789/env": "direct"
+        },
+        "tag_keys": [
+          "123456789/env"
+        ],
+        "tag_value_fingerprints": {
+          "123456789/env": "redacted:hmac-sha256:0acb9264beab17c94e16cca6f9fa43e2401caca8a9e55a10e6cf0f27111d3544"
+        },
+        "update_time": "2026-06-09T12:00:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "c95dcf9fc1f8b70b39e0f84c7878f5099408715c87c0e359d07f7e092efc3c72",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "direct",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "resourcemanager://tagBindings.list"
+      },
+      "stable_key": "c95dcf9fc1f8b70b39e0f84c7878f5099408715c87c0e359d07f7e092efc3c72"
+    },
+    {
+      "kind": "gcp_tag_observation",
+      "observed_at": "2000-01-01T00:00:00Z",
+      "payload": {
+        "asset_type": "storage.googleapis.com/Bucket",
+        "asset_type_family": "mixed",
+        "collector_instance_id": "gcp-cloud-conformance",
+        "content_family": "resource",
+        "full_resource_name": "//storage.googleapis.com/projects/_/buckets/example-bucket",
+        "location_bucket": "global",
+        "parent_scope_id": "example-project",
+        "parent_scope_kind": "project",
+        "project_id": "_",
+        "read_time": "2026-06-09T12:00:00Z",
+        "redaction_policy_version": "gcp-cloud-2026-06-09",
+        "source_kind": "label",
+        "tag_keys": [
+          "tier"
+        ],
+        "tag_value_fingerprints": {
+          "tier": "redacted:hmac-sha256:2df05ab6cda4275bb1f20e9bbb7c900880883661cfb09722b4701b8ace180bce"
+        },
+        "update_time": "2026-06-09T11:50:00Z"
+      },
+      "schema_version": "1.0.0",
+      "source_confidence": "reported",
+      "source_ref": {
+        "fact_key": "e86ac9566aa2bfee4c86a85b9c27b0b21a627944b779d0f8b4bcea0ba593d0c8",
+        "generation_id": "canonical-generation-f033e130106256fe",
+        "record_id": "//storage.googleapis.com/projects/_/buckets/example-bucket",
+        "scope_id": "gcp:project:example-project:mixed:resource:global",
+        "source_system": "gcp",
+        "uri": "cai://assets.list/example-project"
+      },
+      "stable_key": "e86ac9566aa2bfee4c86a85b9c27b0b21a627944b779d0f8b4bcea0ba593d0c8"
+    }
+  ],
+  "generation": {
+    "freshness_hint": "gcp:80b5a0fcb541e6a3e9dfaa85061bd70e0c4c4afe4a16ad83964185d2f073b749",
+    "id": "canonical-generation-f033e130106256fe",
+    "observed_at": "2000-01-01T00:00:00Z"
+  },
+  "protocol_version": "collector-sdk/v1alpha1",
+  "state": "partial",
+  "statuses": [
+    {
+      "class": "warning",
+      "fact_count": 20,
+      "partial": true,
+      "warning_count": 1
+    }
+  ]
+}
