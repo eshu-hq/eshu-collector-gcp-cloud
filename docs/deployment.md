@@ -23,6 +23,16 @@ collector seed --dest DIR --image-ref ghcr.io/eshu-hq/eshu-collector-gcp-cloud@s
 Without `--image-ref`, `COLLECTOR_IMAGE_REF` supplies the reference. Keep image
 references digest-pinned (`@sha256:...`).
 
+## Upgrading to v0.3.1
+
+Release `v0.3.1` normalizes `metadata.id` from `collector-gcp-cloud` to
+`dev.eshu.collector.gcp-cloud`. Existing component registrations, producer
+grants, activations, and host-owned scope cursor state (`host_scope_cursor`)
+keyed to `collector-gcp-cloud` are not migrated automatically: revoke and
+uninstall the old `collector-gcp-cloud` entry, grant and install
+`dev.eshu.collector.gcp-cloud` at `0.3.1`, and expect the first claim to run a
+fresh baseline scan.
+
 ## Configuration
 
 | Name | Required | Default | What it does |
