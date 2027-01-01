@@ -2,7 +2,7 @@
   "claim": {
     "attempt": 1,
     "collector_kind": "gcp",
-    "component_id": "collector-gcp-cloud",
+    "component_id": "dev.eshu.collector.gcp-cloud",
     "config_handle": "component-config:gcp-cloud-conformance",
     "deadline": "2026-06-09T13:00:00Z",
     "fencing_token": "1",

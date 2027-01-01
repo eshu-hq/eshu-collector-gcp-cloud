@@ -3,7 +3,7 @@
 
 // Package collector defines the shared component identity, embedded manifest,
 // and operator health primitives for the standalone Google Cloud collector
-// (collector-gcp-cloud).
+// (dev.eshu.collector.gcp-cloud).
 //
 // Manifest identity constants (ComponentID, CollectorKind, SourceSystem,
 // MetricsPrefix) and the embedded ManifestYAML payload stay synchronized with

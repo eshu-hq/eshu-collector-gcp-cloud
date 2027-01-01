@@ -44,8 +44,13 @@ type manifestFile struct {
 			Platform string `yaml:"platform"`
 			Image    string `yaml:"image"`
 		} `yaml:"artifacts"`
-		EmittedFacts []manifestFact `yaml:"emittedFacts"`
-		Telemetry    struct {
+		EmittedFacts      []manifestFact `yaml:"emittedFacts"`
+		ConsumerContracts struct {
+			Reducer struct {
+				Phases []string `yaml:"phases"`
+			} `yaml:"reducer"`
+		} `yaml:"consumerContracts"`
+		Telemetry struct {
 			MetricsPrefix string `yaml:"metricsPrefix"`
 		} `yaml:"telemetry"`
 	} `yaml:"spec"`
@@ -153,6 +158,9 @@ func TestManifestReleaseProvenance(t *testing.T) {
 	}
 	if len(declared) != len(gcpEmittedFacts) {
 		t.Errorf("manifest declares %d kinds, want %d (no unlisted families)", len(declared), len(gcpEmittedFacts))
+	}
+	if len(manifest.Spec.ConsumerContracts.Reducer.Phases) == 0 {
+		t.Fatal("manifest missing reducer consumer contract")
 	}
 	if strings.TrimSpace(manifest.Spec.Telemetry.MetricsPrefix) == "" {
 		t.Fatal("manifest missing telemetry metrics prefix")

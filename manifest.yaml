@@ -1,10 +1,10 @@
 apiVersion: eshu.dev/v1alpha1
 kind: ComponentPackage
 metadata:
-  id: collector-gcp-cloud
+  id: dev.eshu.collector.gcp-cloud
   name: GCP Cloud collector
   publisher: eshu-hq
-  version: 0.3.0
+  version: 0.3.1
 spec:
   # Floor requires Eshu core >=0.1.1 (first tagged core carrying #13386
   # additive top-level "cursor" decode on PagedRunner; v0.1.0 fails closed
@@ -87,5 +87,12 @@ spec:
         - 1.0.0
       sourceConfidence:
         - reported
+  consumerContracts:
+    reducer:
+      phases:
+        - dns_record_materialization
+        - gcp_iam_binding_read_model
+        - gcp_resource_materialization
+        - secrets_iam_trust_chain
   telemetry:
     metricsPrefix: eshu_dp_gcp_cloud_
