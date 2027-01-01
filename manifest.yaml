@@ -22,10 +22,8 @@ spec:
     adapter: process
   artifacts:
     - platform: linux/amd64
-      # Exact pin for the 0.1.4 release: the tagged image built from v0.1.4
-      # (source-URI stamp for eshu-hq/eshu#8856). The seed installer stamps
-      # the deployed reference at install time.
-      image: ghcr.io/eshu-hq/eshu-collector-gcp-cloud@sha256:06cc0b5747226adea1d753df61b097930bb8220e17c838346e6a1b2bec840a38
+      # Verified v0.3.1 linux/amd64 GHCR digest (Cosign + SLSA + SPDX SBOM).
+      image: ghcr.io/eshu-hq/eshu-collector-gcp-cloud@sha256:85514a0a194f7bd064f1b891abbc2b96d787cc2c3f69f56d704a41a91139b109
   emittedFacts:
     - kind: gcp_cloud_resource
       payloadSchemaRef: gcp_cloud_resource
