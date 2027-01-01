@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	collector "github.com/eshu-hq/eshu-collector-gcp-cloud"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/scopecursor"
 )
@@ -31,7 +32,7 @@ type cursorWire struct {
 func cursorClaim(n int) sdk.Claim {
 	id := []string{"zero", "one", "two", "three", "four"}[n]
 	return sdk.Claim{
-		ComponentID:   "collector-gcp-cloud",
+		ComponentID:   collector.ComponentID,
 		CollectorKind: "gcp",
 		SourceSystem:  "gcp",
 		InstanceID:    "gcp-cloud-primary",

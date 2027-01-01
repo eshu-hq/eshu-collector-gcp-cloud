@@ -5,6 +5,7 @@ package collector
 
 import (
 	"os"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -44,8 +45,13 @@ type manifestFile struct {
 			Platform string `yaml:"platform"`
 			Image    string `yaml:"image"`
 		} `yaml:"artifacts"`
-		EmittedFacts []manifestFact `yaml:"emittedFacts"`
-		Telemetry    struct {
+		EmittedFacts      []manifestFact `yaml:"emittedFacts"`
+		ConsumerContracts struct {
+			Reducer struct {
+				Phases []string `yaml:"phases"`
+			} `yaml:"reducer"`
+		} `yaml:"consumerContracts"`
+		Telemetry struct {
 			MetricsPrefix string `yaml:"metricsPrefix"`
 		} `yaml:"telemetry"`
 	} `yaml:"spec"`
@@ -153,6 +159,15 @@ func TestManifestReleaseProvenance(t *testing.T) {
 	}
 	if len(declared) != len(gcpEmittedFacts) {
 		t.Errorf("manifest declares %d kinds, want %d (no unlisted families)", len(declared), len(gcpEmittedFacts))
+	}
+	wantPhases := []string{
+		"dns_record_materialization",
+		"gcp_iam_binding_read_model",
+		"gcp_resource_materialization",
+		"secrets_iam_trust_chain",
+	}
+	if !reflect.DeepEqual(manifest.Spec.ConsumerContracts.Reducer.Phases, wantPhases) {
+		t.Fatalf("manifest reducer phases = %v, want %v", manifest.Spec.ConsumerContracts.Reducer.Phases, wantPhases)
 	}
 	if strings.TrimSpace(manifest.Spec.Telemetry.MetricsPrefix) == "" {
 		t.Fatal("manifest missing telemetry metrics prefix")

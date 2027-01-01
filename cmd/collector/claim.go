@@ -6,6 +6,7 @@ package main
 import (
 	"time"
 
+	collector "github.com/eshu-hq/eshu-collector-gcp-cloud"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
@@ -28,7 +29,7 @@ func terminalResult(claim sdk.Claim, observedAt time.Time, failureClass string) 
 func demoClaim() sdk.Claim {
 	now := time.Now().UTC()
 	return sdk.Claim{
-		ComponentID:   "collector-gcp-cloud",
+		ComponentID:   collector.ComponentID,
 		InstanceID:    "gcp-cloud-primary",
 		CollectorKind: "gcp",
 		SourceSystem:  "gcp",

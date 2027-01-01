@@ -10,7 +10,7 @@ import (
 const (
 	// ComponentID is this collector's manifest identity. It stays in sync
 	// with manifest.yaml metadata.id.
-	ComponentID = "collector-gcp-cloud"
+	ComponentID = "dev.eshu.collector.gcp-cloud"
 	// CollectorKind is the GCP collector family (scope.CollectorGCP).
 	CollectorKind = "gcp"
 	// SourceSystem names the observed source: the GCP APIs this collector scans.

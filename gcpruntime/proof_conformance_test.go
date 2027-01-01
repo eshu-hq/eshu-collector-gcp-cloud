@@ -38,7 +38,7 @@ func proofManifest() conformance.Manifest {
 			ID:        "dev.eshu.collector.gcp-cloud",
 			Name:      "GCP cloud collector",
 			Publisher: "eshu-hq",
-			Version:   "0.1.0",
+			Version:   "0.3.1",
 		},
 		Spec: conformance.Spec{
 			CompatibleCore: ">=0.1.1 <0.2.0",
@@ -59,7 +59,12 @@ func proofManifest() conformance.Manifest {
 			EmittedFacts: families,
 			ConsumerContracts: conformance.ConsumerContracts{
 				Reducer: conformance.ReducerContract{
-					Phases: []string{conformance.SourceEvidenceOnlyReducerPhase},
+					Phases: []string{
+						"dns_record_materialization",
+						"gcp_iam_binding_read_model",
+						"gcp_resource_materialization",
+						"secrets_iam_trust_chain",
+					},
 				},
 			},
 		},
@@ -88,7 +93,7 @@ func proofCoreFacts(t *testing.T, manifest conformance.Manifest) (*conformance.C
 		authorizations = append(authorizations, conformance.CoreFactAuthorization{
 			Kind:             family.Kind,
 			Emissions:        emissions,
-			ReducerPhases:    []string{conformance.SourceEvidenceOnlyReducerPhase},
+			ReducerPhases:    proofReducerPhases(family.Kind),
 			PayloadSchemaRef: family.Kind,
 		})
 	}
@@ -97,6 +102,21 @@ func proofCoreFacts(t *testing.T, manifest conformance.Manifest) (*conformance.C
 		ComponentVersion: manifest.Metadata.Version,
 		Facts:            authorizations,
 	}, schemas
+}
+
+func proofReducerPhases(kind string) []string {
+	switch kind {
+	case gcpcloud.GCPDNSRecordFactKind:
+		return []string{"dns_record_materialization"}
+	case gcpcloud.GCPIAMPolicyObservationFactKind:
+		return []string{"gcp_iam_binding_read_model"}
+	case gcpcloud.GCPIAMPrincipalFactKind,
+		gcpcloud.GCPIAMTrustPolicyFactKind,
+		gcpcloud.GCPIAMPermissionPolicyFactKind:
+		return []string{"secrets_iam_trust_chain"}
+	default:
+		return []string{"gcp_resource_materialization"}
+	}
 }
 
 func proofSnapshots(t *testing.T) []sdkcollector.Result {
@@ -145,6 +165,7 @@ func TestExtractedPayloadsPassConformance(t *testing.T) {
 	manifest := proofManifest()
 	manifest.Spec.EmittedFacts = []conformance.FactFamily{manifest.Spec.EmittedFacts[0]}
 	manifest.Spec.CollectorKinds = []string{CollectorKind}
+	manifest.Spec.ConsumerContracts.Reducer.Phases = proofReducerPhases(gcpcloud.GCPCloudResourceFactKind)
 	coreFacts, schemas := proofCoreFacts(t, manifest)
 	reserved := []string{gcpcloud.GCPCloudResourceFactKind}
 
