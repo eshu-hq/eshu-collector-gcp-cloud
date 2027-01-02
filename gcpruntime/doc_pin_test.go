@@ -34,6 +34,11 @@ func TestSDKPinsResolve(t *testing.T) {
 		"gcp_iam_principal",
 		"gcp_iam_trust_policy",
 		"gcp_iam_permission_policy",
+		"cloud.resource",
+		"cloud.relationship",
+		"cloud.dns_record",
+		"cloud.tag_observation",
+		"cloud.warning",
 	} {
 		schema, ok := fixturepack.SchemaFor(kind)
 		if !ok {

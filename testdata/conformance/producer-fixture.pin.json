@@ -1,9 +1,14 @@
 {
   "schema_version": "eshu.collector.producer_fixture_pin.v1",
   "fixture_path": "testdata/conformance/producer-fixture.json",
-  "sha256": "4b089c29fb6a6e3132c6bc94be70ff0531c9ad2ad758b534429b2c8e24311bc7",
-  "fact_count": 20,
+  "sha256": "1ecb0d35e61d2ced56d756b2e6d882de7fdc0414ba0e908559289ba763724075",
+  "fact_count": 32,
   "fact_kinds": [
+    "cloud.dns_record",
+    "cloud.relationship",
+    "cloud.resource",
+    "cloud.tag_observation",
+    "cloud.warning",
     "gcp_cloud_relationship",
     "gcp_cloud_resource",
     "gcp_collection_warning",

@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/redact"
 	sdk "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/conformance"
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"golang.org/x/oauth2"
 	"gopkg.in/yaml.v3"
@@ -187,6 +188,60 @@ func TestProducerFixtureConformance(t *testing.T) {
 	for _, forbidden := range []string{"EXAMPLE_STARTUP_SECRET", "alice@example.test", "127.0.0.1", "localhost"} {
 		if strings.Contains(canonicalText, forbidden) {
 			t.Fatalf("canonical producer fixture leaked forbidden string %q", forbidden)
+		}
+	}
+	verifyCanonicalCloudDecodes(t, artifact.CanonicalJSON)
+}
+
+func verifyCanonicalCloudDecodes(t *testing.T, canonicalJSON []byte) {
+	t.Helper()
+	var result sdk.Result
+	if err := json.Unmarshal(canonicalJSON, &result); err != nil {
+		t.Fatalf("json.Unmarshal(canonical fixture): %v", err)
+	}
+	decodedCounts := map[string]int{}
+	for _, fact := range result.Facts {
+		env := factschema.Envelope{FactKind: fact.Kind, SchemaVersion: fact.SchemaVersion, Payload: fact.Payload}
+		switch fact.Kind {
+		case factschema.FactKindCloudResource:
+			got, err := factschema.DecodeCloudResource(env)
+			if err != nil || got.Provider != "gcp" {
+				t.Fatalf("DecodeCloudResource(%s): provider=%q err=%v", fact.StableKey, got.Provider, err)
+			}
+		case factschema.FactKindCloudRelationship:
+			got, err := factschema.DecodeCloudRelationship(env)
+			if err != nil || got.Provider != "gcp" {
+				t.Fatalf("DecodeCloudRelationship(%s): provider=%q err=%v", fact.StableKey, got.Provider, err)
+			}
+		case factschema.FactKindCloudDNSRecord:
+			got, err := factschema.DecodeCloudDNSRecord(env)
+			if err != nil || got.Provider != "gcp" {
+				t.Fatalf("DecodeCloudDNSRecord(%s): provider=%q err=%v", fact.StableKey, got.Provider, err)
+			}
+		case factschema.FactKindCloudTagObservation:
+			got, err := factschema.DecodeCloudTagObservation(env)
+			if err != nil || got.Provider != "gcp" || len(got.TagValueFingerprints) == 0 {
+				t.Fatalf("DecodeCloudTagObservation(%s): provider=%q fps=%d err=%v", fact.StableKey, got.Provider, len(got.TagValueFingerprints), err)
+			}
+		case factschema.FactKindCloudWarning:
+			got, err := factschema.DecodeCloudWarning(env)
+			if err != nil || got.Provider != "gcp" {
+				t.Fatalf("DecodeCloudWarning(%s): provider=%q err=%v", fact.StableKey, got.Provider, err)
+			}
+		default:
+			continue
+		}
+		decodedCounts[fact.Kind]++
+	}
+	for _, kind := range []string{
+		factschema.FactKindCloudResource,
+		factschema.FactKindCloudRelationship,
+		factschema.FactKindCloudDNSRecord,
+		factschema.FactKindCloudTagObservation,
+		factschema.FactKindCloudWarning,
+	} {
+		if decodedCounts[kind] == 0 {
+			t.Fatalf("producer fixture emitted 0 %q facts", kind)
 		}
 	}
 }

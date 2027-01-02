@@ -123,11 +123,18 @@ func freshnessHint(snap CollectedSnapshot) string {
 }
 
 func countWarnings(envelopes []gcpcloud.Envelope) int {
-	n := 0
+	legacy := 0
+	canonical := 0
 	for _, envelope := range envelopes {
-		if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
-			n++
+		switch envelope.FactKind {
+		case gcpcloud.GCPCollectionWarningFactKind:
+			legacy++
+		case gcpcloud.CloudWarningFactKind:
+			canonical++
 		}
 	}
-	return n
+	if legacy > 0 {
+		return legacy
+	}
+	return canonical
 }

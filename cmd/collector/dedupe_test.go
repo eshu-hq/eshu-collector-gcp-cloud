@@ -263,13 +263,13 @@ func TestCollectSnapshotResultDeduplicatesAcrossDistinctParentScopes(t *testing.
 		t.Fatalf("BindClaim: %v", err)
 	}
 	limits := collector.DefaultResourceUse()
-	limits.MaxRecordsPerClaim = 1
+	limits.MaxRecordsPerClaim = 2
 	merged, reason, err := drainLiveSnapshots(context.Background(), source, limits)
 	if err != nil || reason != "" {
 		t.Fatalf("drainLiveSnapshots err=%v reason=%q", err, reason)
 	}
-	if merged.Partial || len(merged.Envelopes) != 1 {
-		t.Fatalf("drainLiveSnapshots = (partial=%v, envelopes=%d), want (false, 1)", merged.Partial, len(merged.Envelopes))
+	if merged.Partial || len(merged.Envelopes) != 2 {
+		t.Fatalf("drainLiveSnapshots = (partial=%v, envelopes=%d), want (false, 2)", merged.Partial, len(merged.Envelopes))
 	}
 	result, _, err := collectSnapshotResult(claim, merged, limits, "", now)
 	if err != nil {
@@ -281,7 +281,7 @@ func TestCollectSnapshotResultDeduplicatesAcrossDistinctParentScopes(t *testing.
 	if err != nil {
 		t.Fatalf("sdk.Validator.ValidateResult failed: %v", err)
 	}
-	if report.FactCount != 1 || report.DuplicateCount != 0 {
-		t.Fatalf("report = (facts=%d, dups=%d), want (1, 0)", report.FactCount, report.DuplicateCount)
+	if report.FactCount != 2 || report.DuplicateCount != 0 {
+		t.Fatalf("report = (facts=%d, dups=%d), want (2, 0)", report.FactCount, report.DuplicateCount)
 	}
 }

@@ -164,10 +164,10 @@ func TestGenerationIdempotentReEmission(t *testing.T) {
 
 	first := build()
 	second := build()
-	// Duplicate delivery within a generation must dedupe to the same resource
-	// and tag-observation stable keys.
-	if len(first) != 4 {
-		t.Fatalf("expected 4 deduped resource and tag facts, got %d", len(first))
+	// Duplicate delivery within a generation must dedupe to the same legacy
+	// and canonical resource/tag-observation stable keys (4 legacy + 4 canonical).
+	if len(first) != 8 {
+		t.Fatalf("expected 8 deduped resource and tag facts, got %d", len(first))
 	}
 	if !equalStringSets(first, second) {
 		t.Fatalf("re-emission not idempotent: %v vs %v", first, second)
@@ -221,6 +221,9 @@ func TestGenerationPartialPermissionWarning(t *testing.T) {
 	}
 	if got := countKind(envs, "gcp_collection_warning"); got != 1 {
 		t.Fatalf("warning fact count = %d, want 1", got)
+	}
+	if got := countKind(envs, CloudWarningFactKind); got != 1 {
+		t.Fatalf("canonical cloud.warning fact count = %d, want 1", got)
 	}
 	if gen.WarningCount() != 1 {
 		t.Fatalf("WarningCount = %d, want 1", gen.WarningCount())

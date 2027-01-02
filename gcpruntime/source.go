@@ -339,13 +339,19 @@ func (s *Source) staleGeneration(
 	if err != nil {
 		return CollectedSnapshot{}, fmt.Errorf("build gcp stale warning for parent scope kind %q: %w", scopeCfg.ParentScopeKind, err)
 	}
+	canonicalEnvelope, err := gcpcloud.NewCanonicalCloudWarningEnvelope(warning)
+	if err != nil {
+		return CollectedSnapshot{}, fmt.Errorf("build canonical stale warning for parent scope kind %q: %w", scopeCfg.ParentScopeKind, err)
+	}
+	envelopes := []gcpcloud.Envelope{envelope, canonicalEnvelope}
 	s.recordWarning(ctx, catalog.WarningKindStale, catalog.OutcomeStale)
 	s.recordFactsEmitted(ctx, gcpcloud.GCPCollectionWarningFactKind, scopeCfg.ParentScopeKind, 1)
+	s.recordFactsEmitted(ctx, gcpcloud.CloudWarningFactKind, scopeCfg.ParentScopeKind, 1)
 	s.recordClaim(ctx, catalog.ClaimStatusPartial)
 
 	scopeValue, generationValue := s.scopeAndGeneration(scopeCfg, generationID, observedAt)
-	generationValue.FreshnessHint = ContentDigest([]gcpcloud.Envelope{envelope})
-	return CollectedSnapshot{Scope: scopeValue, Generation: generationValue, Envelopes: []gcpcloud.Envelope{envelope}, Partial: true}, nil
+	generationValue.FreshnessHint = ContentDigest(envelopes)
+	return CollectedSnapshot{Scope: scopeValue, Generation: generationValue, Envelopes: envelopes, Partial: true}, nil
 }
 
 func (s *Source) expiredTokenWarning(scopeCfg ScopeConfig, generation *gcpcloud.Generation) gcpcloud.WarningObservation {

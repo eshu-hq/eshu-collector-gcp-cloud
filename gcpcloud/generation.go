@@ -106,14 +106,16 @@ func (g *Generation) Build() ([]Envelope, error) {
 		if err != nil {
 			return nil, err
 		}
-		envelopes = append(envelopes, env)
-		tagEnv, ok, err := g.tagObservationEnvelope(resource)
+		canonicalEnv, err := NewCanonicalCloudResourceEnvelope(g.boundary, resource, g.key)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			envelopes = append(envelopes, tagEnv)
+		envelopes = append(envelopes, env, canonicalEnv)
+		tagEnvelopes, err := g.tagObservationEnvelopes(resource)
+		if err != nil {
+			return nil, err
 		}
+		envelopes = append(envelopes, tagEnvelopes...)
 		relationshipEnvelopes, err := g.relationshipEnvelopes(resource)
 		if err != nil {
 			return nil, err
@@ -150,7 +152,11 @@ func (g *Generation) Build() ([]Envelope, error) {
 		if err != nil {
 			return nil, err
 		}
-		envelopes = append(envelopes, env)
+		canonicalEnv, err := NewCanonicalCloudWarningEnvelope(warning)
+		if err != nil {
+			return nil, err
+		}
+		envelopes = append(envelopes, env, canonicalEnv)
 	}
 	return envelopes, nil
 }
@@ -170,19 +176,19 @@ func (g *Generation) ResourceCount() int { return len(g.resources) }
 func (g *Generation) WarningCount() int { return len(g.warnings) }
 
 func (g *Generation) envelopeCapacity() int {
-	capacity := len(g.resources) + len(g.warnings) + len(g.apiTags)
+	capacity := 2*len(g.resources) + 2*len(g.warnings) + 2*len(g.apiTags)
 	for _, resource := range g.resources {
-		capacity += len(resource.Relationships)
+		capacity += 2 * len(resource.Relationships)
 	}
 	if g.key.IsZero() {
 		return capacity
 	}
 	for _, resource := range g.resources {
 		if hasUsableTags(resource.Labels) {
-			capacity++
+			capacity += 2
 		}
 		capacity += iamPolicyObservationCount(resource.IAMPolicyBindings)
-		capacity += dnsRecordObservationCount(resource.DNSRecords)
+		capacity += 2 * dnsRecordObservationCount(resource.DNSRecords)
 		capacity += imageReferenceObservationCount(resource.ImageReferences)
 	}
 	return capacity
@@ -192,13 +198,17 @@ func (g *Generation) apiTagEnvelopes() ([]Envelope, error) {
 	if g.key.IsZero() || len(g.apiTags) == 0 {
 		return nil, nil
 	}
-	envelopes := make([]Envelope, 0, len(g.apiTags))
+	envelopes := make([]Envelope, 0, 2*len(g.apiTags))
 	for _, obs := range g.apiTags {
 		env, err := NewTagObservationEnvelope(obs, g.key)
 		if err != nil {
 			return nil, err
 		}
-		envelopes = append(envelopes, env)
+		canonicalEnv, err := NewCanonicalCloudTagObservationEnvelope(obs, g.key)
+		if err != nil {
+			return nil, err
+		}
+		envelopes = append(envelopes, env, canonicalEnv)
 	}
 	sort.Slice(envelopes, func(i, j int) bool {
 		return envelopes[i].StableFactKey < envelopes[j].StableFactKey
@@ -206,31 +216,37 @@ func (g *Generation) apiTagEnvelopes() ([]Envelope, error) {
 	return envelopes, nil
 }
 
-func (g *Generation) tagObservationEnvelope(obs ResourceObservation) (Envelope, bool, error) {
+func (g *Generation) tagObservationEnvelopes(obs ResourceObservation) ([]Envelope, error) {
 	if g.key.IsZero() || !hasUsableTags(obs.Labels) {
-		return Envelope{}, false, nil
+		return nil, nil
 	}
-	env, err := NewTagObservationEnvelope(TagObservation{
+	tagObs := TagObservation{
 		Boundary:         g.boundary,
 		FullResourceName: obs.Name,
 		AssetType:        obs.AssetType,
+		Ancestors:        obs.Ancestors,
 		Tags:             obs.Labels,
 		SourceKind:       catalog.TagSourceKindLabel,
 		UpdateTime:       obs.UpdateTime,
 		SourceRecordID:   obs.SourceRecordID,
 		SourceURI:        obs.SourceURI,
-	}, g.key)
-	if err != nil {
-		return Envelope{}, false, err
 	}
-	return env, true, nil
+	env, err := NewTagObservationEnvelope(tagObs, g.key)
+	if err != nil {
+		return nil, err
+	}
+	canonicalEnv, err := NewCanonicalCloudTagObservationEnvelope(tagObs, g.key)
+	if err != nil {
+		return nil, err
+	}
+	return []Envelope{env, canonicalEnv}, nil
 }
 
 func (g *Generation) relationshipEnvelopes(obs ResourceObservation) ([]Envelope, error) {
 	if len(obs.Relationships) == 0 {
 		return nil, nil
 	}
-	envelopes := make([]Envelope, 0, len(obs.Relationships))
+	envelopes := make([]Envelope, 0, 2*len(obs.Relationships))
 	for _, rel := range obs.Relationships {
 		rel = relationshipWithResourceDefaults(rel, obs)
 		if !hasUsableRelationshipObservation(rel) {
@@ -248,7 +264,11 @@ func (g *Generation) relationshipEnvelopes(obs ResourceObservation) ([]Envelope,
 		if err != nil {
 			return nil, err
 		}
-		envelopes = append(envelopes, env)
+		canonicalEnv, err := NewCanonicalCloudRelationshipEnvelope(rel)
+		if err != nil {
+			return nil, err
+		}
+		envelopes = append(envelopes, env, canonicalEnv)
 	}
 	sort.Slice(envelopes, func(i, j int) bool {
 		return envelopes[i].StableFactKey < envelopes[j].StableFactKey
@@ -293,7 +313,7 @@ func (g *Generation) dnsRecordEnvelopes(obs ResourceObservation) ([]Envelope, er
 	if g.key.IsZero() || dnsRecordObservationCount(obs.DNSRecords) == 0 {
 		return nil, nil
 	}
-	envelopes := make([]Envelope, 0, dnsRecordObservationCount(obs.DNSRecords))
+	envelopes := make([]Envelope, 0, 2*dnsRecordObservationCount(obs.DNSRecords))
 	for _, record := range obs.DNSRecords {
 		if !hasUsableDNSRecordObservation(record) {
 			continue
@@ -306,7 +326,11 @@ func (g *Generation) dnsRecordEnvelopes(obs ResourceObservation) ([]Envelope, er
 		if err != nil {
 			return nil, err
 		}
-		envelopes = append(envelopes, env)
+		canonicalEnv, err := NewCanonicalCloudDNSRecordEnvelope(record, g.key)
+		if err != nil {
+			return nil, err
+		}
+		envelopes = append(envelopes, env, canonicalEnv)
 	}
 	sort.Slice(envelopes, func(i, j int) bool {
 		return envelopes[i].StableFactKey < envelopes[j].StableFactKey

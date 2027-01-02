@@ -10,6 +10,7 @@ import (
 
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu-sdk/collector/conformance"
+	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud"
@@ -30,6 +31,11 @@ func proofManifest() conformance.Manifest {
 		{Kind: gcpcloud.GCPIAMPrincipalFactKind, SchemaVersions: []string{gcpcloud.SecretsIAMSchemaVersionV1}, SourceConfidence: []string{"reported"}},
 		{Kind: gcpcloud.GCPIAMTrustPolicyFactKind, SchemaVersions: []string{gcpcloud.SecretsIAMSchemaVersionV1}, SourceConfidence: []string{"reported"}},
 		{Kind: gcpcloud.GCPIAMPermissionPolicyFactKind, SchemaVersions: []string{gcpcloud.SecretsIAMSchemaVersionV1}, SourceConfidence: []string{"reported"}},
+		{Kind: gcpcloud.CloudResourceFactKind, SchemaVersions: []string{gcpcloud.CloudSchemaVersionV1}, SourceConfidence: []string{"reported"}},
+		{Kind: gcpcloud.CloudRelationshipFactKind, SchemaVersions: []string{gcpcloud.CloudSchemaVersionV1}, SourceConfidence: []string{"reported"}},
+		{Kind: gcpcloud.CloudDNSRecordFactKind, SchemaVersions: []string{gcpcloud.CloudSchemaVersionV1}, SourceConfidence: []string{"reported"}},
+		{Kind: gcpcloud.CloudTagObservationFactKind, SchemaVersions: []string{gcpcloud.CloudSchemaVersionV1}, SourceConfidence: []string{"reported"}},
+		{Kind: gcpcloud.CloudWarningFactKind, SchemaVersions: []string{gcpcloud.CloudSchemaVersionV1}, SourceConfidence: []string{"reported"}},
 	}
 	return conformance.Manifest{
 		APIVersion: "eshu.dev/v1alpha1",
@@ -106,7 +112,7 @@ func proofCoreFacts(t *testing.T, manifest conformance.Manifest) (*conformance.C
 
 func proofReducerPhases(kind string) []string {
 	switch kind {
-	case gcpcloud.GCPDNSRecordFactKind:
+	case gcpcloud.GCPDNSRecordFactKind, gcpcloud.CloudDNSRecordFactKind:
 		return []string{"dns_record_materialization"}
 	case gcpcloud.GCPIAMPolicyObservationFactKind:
 		return []string{"gcp_iam_binding_read_model"}
@@ -202,15 +208,50 @@ func TestExtractedPayloadsPassConformance(t *testing.T) {
 
 // TestExtractedPayloadsMatchPackSchemas proves every emitted fact payload
 // satisfies the JSON Schema shapes the pinned fixture pack ships, via the
-// schema-only check.
+// schema-only check, and every canonical cloud.* fact decodes cleanly through
+// factschema.DecodeCloud*.
 func TestExtractedPayloadsMatchPackSchemas(t *testing.T) {
 	t.Parallel()
 
 	manifest := proofManifest()
 	_, schemas := proofCoreFacts(t, manifest)
+	decodedCanonical := map[string]int{}
 	for i, fixture := range proofSnapshots(t) {
 		if err := conformance.ValidatePayloadSchemas(schemas, fixture); err != nil {
 			t.Fatalf("fixture[%d] payload schema: %v", i, err)
+		}
+		for _, fact := range fixture.Facts {
+			env := factschema.Envelope{FactKind: fact.Kind, SchemaVersion: fact.SchemaVersion, Payload: fact.Payload}
+			switch fact.Kind {
+			case factschema.FactKindCloudResource:
+				if _, err := factschema.DecodeCloudResource(env); err != nil {
+					t.Fatalf("fixture[%d] DecodeCloudResource: %v", i, err)
+				}
+			case factschema.FactKindCloudRelationship:
+				if _, err := factschema.DecodeCloudRelationship(env); err != nil {
+					t.Fatalf("fixture[%d] DecodeCloudRelationship: %v", i, err)
+				}
+			case factschema.FactKindCloudDNSRecord:
+				if _, err := factschema.DecodeCloudDNSRecord(env); err != nil {
+					t.Fatalf("fixture[%d] DecodeCloudDNSRecord: %v", i, err)
+				}
+			case factschema.FactKindCloudTagObservation:
+				if _, err := factschema.DecodeCloudTagObservation(env); err != nil {
+					t.Fatalf("fixture[%d] DecodeCloudTagObservation: %v", i, err)
+				}
+			case factschema.FactKindCloudWarning:
+				if _, err := factschema.DecodeCloudWarning(env); err != nil {
+					t.Fatalf("fixture[%d] DecodeCloudWarning: %v", i, err)
+				}
+			default:
+				continue
+			}
+			decodedCanonical[fact.Kind]++
+		}
+	}
+	for _, kind := range gcpcloud.CanonicalCloudFactKinds() {
+		if decodedCanonical[kind] == 0 {
+			t.Fatalf("proof snapshots emitted 0 %q facts", kind)
 		}
 	}
 }

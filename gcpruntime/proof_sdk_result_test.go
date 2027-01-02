@@ -279,7 +279,7 @@ func assertPartialResult(t *testing.T, claim sdkcollector.Claim, collected Colle
 		t.Fatal("snapshot carries no warning facts, want the in-band evidence")
 	}
 	if status.WarningCount != warnings {
-		t.Fatalf("WarningCount = %d, want %d warning facts", status.WarningCount, warnings)
+		t.Fatalf("WarningCount = %d, want %d logical warning events", status.WarningCount, warnings)
 	}
 	if len(result.Facts) != len(collected.Envelopes) {
 		t.Fatalf("Facts = %d, want %d (1:1 envelope mapping)", len(result.Facts), len(collected.Envelopes))

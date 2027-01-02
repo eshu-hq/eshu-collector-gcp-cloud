@@ -55,11 +55,15 @@ func TestExtractedStaleGenerationEmitsWarningOnly(t *testing.T) {
 		t.Fatalf("stale Next() = (%v, %v), want (true, nil)", ok, err)
 	}
 	envelopes := drainFacts(t, collected)
-	if len(envelopes) != 1 {
-		t.Fatalf("stale envelopes = %d, want exactly the stale warning", len(envelopes))
+	if len(envelopes) != 2 {
+		t.Fatalf("stale envelopes = %d, want 2 (legacy + canonical stale warning)", len(envelopes))
 	}
-	if envelopes[0].FactKind != gcpcloud.GCPCollectionWarningFactKind {
-		t.Fatalf("stale kind = %q, want %q", envelopes[0].FactKind, gcpcloud.GCPCollectionWarningFactKind)
+	kinds := map[string]int{}
+	for _, env := range envelopes {
+		kinds[env.FactKind]++
+	}
+	if kinds[gcpcloud.GCPCollectionWarningFactKind] != 1 || kinds[gcpcloud.CloudWarningFactKind] != 1 {
+		t.Fatalf("stale kinds = %v, want 1 %s and 1 %s", kinds, gcpcloud.GCPCollectionWarningFactKind, gcpcloud.CloudWarningFactKind)
 	}
 }
 
@@ -88,12 +92,20 @@ func TestExtractedRedactionKeepsRawIdentityOutOfPayloads(t *testing.T) {
 			break
 		}
 		for _, envelope := range drainFacts(t, collected) {
-			// full_resource_name is verbatim provider identity preserved by
-			// design for exact reducer joins; it is not a redaction leak.
+			// full_resource_name (and its canonical cloud.* resource_id
+			// equivalents) is verbatim provider identity preserved by design
+			// for exact reducer joins; it is not a redaction leak.
 			payload := maps.Clone(envelope.Payload)
 			delete(payload, "full_resource_name")
+			delete(payload, "resource_id")
+			delete(payload, "normalized_resource_id")
+			delete(payload, "source_resource_id")
+			delete(payload, "target_resource_id")
+			delete(payload, "source_normalized_resource_id")
+			delete(payload, "target_normalized_resource_id")
 			// Intentional rc.25 plaintext structural fields carry these values by design.
 			delete(payload, "record_name")
+			delete(payload, "normalized_record_name")
 			delete(payload, "targets")
 			delete(payload, "member_principals")
 			raw, err := json.Marshal(payload)

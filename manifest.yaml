@@ -85,6 +85,36 @@ spec:
         - 1.0.0
       sourceConfidence:
         - reported
+    - kind: cloud.resource
+      payloadSchemaRef: cloud.resource
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: cloud.relationship
+      payloadSchemaRef: cloud.relationship
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: cloud.dns_record
+      payloadSchemaRef: cloud.dns_record
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: cloud.tag_observation
+      payloadSchemaRef: cloud.tag_observation
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
+    - kind: cloud.warning
+      payloadSchemaRef: cloud.warning
+      schemaVersions:
+        - 1.0.0
+      sourceConfidence:
+        - reported
   consumerContracts:
     reducer:
       phases:
