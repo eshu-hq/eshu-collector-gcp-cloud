@@ -16,6 +16,7 @@ type factEnvelopeKey struct {
 }
 
 type resourceEnvelopeKey struct {
+	factKind         string
 	fullResourceName string
 	assetType        string
 }
@@ -59,7 +60,7 @@ func (m *liveEnvelopeMerger) result() []gcpcloud.Envelope {
 }
 
 func (m *liveEnvelopeMerger) add(envelope gcpcloud.Envelope) bool {
-	if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
+	if gcpcloud.IsWarningFactKind(envelope.FactKind) {
 		key := factEnvelopeKey{factKind: envelope.FactKind, stableKey: envelope.StableFactKey}
 		if idx, exists := m.warningIndex[key]; exists {
 			merged := coalesceWarningEnvelope(m.envelopes[idx], envelope)
@@ -85,7 +86,7 @@ func (m *liveEnvelopeMerger) add(envelope gcpcloud.Envelope) bool {
 		factKind:  envelope.FactKind,
 		stableKey: envelope.StableFactKey,
 	}
-	if envelope.FactKind == gcpcloud.GCPCloudResourceFactKind {
+	if gcpcloud.IsResourceFactKind(envelope.FactKind) {
 		var (
 			resIdx int
 			resHit bool
@@ -210,7 +211,7 @@ func (m *liveEnvelopeMerger) unregisterEnvelopeKeys(env gcpcloud.Envelope) {
 		factKind:  env.FactKind,
 		stableKey: env.StableFactKey,
 	})
-	if env.FactKind == gcpcloud.GCPCloudResourceFactKind {
+	if gcpcloud.IsResourceFactKind(env.FactKind) {
 		if resKey, ok := resourceKeyForEnvelope(env); ok {
 			delete(m.resourceIndex, resKey)
 		}
@@ -222,7 +223,7 @@ func (m *liveEnvelopeMerger) registerEnvelopeKeys(idx int, env gcpcloud.Envelope
 		factKind:  env.FactKind,
 		stableKey: env.StableFactKey,
 	}] = idx
-	if env.FactKind == gcpcloud.GCPCloudResourceFactKind {
+	if gcpcloud.IsResourceFactKind(env.FactKind) {
 		if resKey, ok := resourceKeyForEnvelope(env); ok {
 			m.resourceIndex[resKey] = idx
 		}
@@ -253,12 +254,22 @@ func dedupeClaimEnvelopes(envelopes []gcpcloud.Envelope) []gcpcloud.Envelope {
 }
 
 func resourceKeyForEnvelope(env gcpcloud.Envelope) (resourceEnvelopeKey, bool) {
-	fullName := payloadString(env.Payload, "full_resource_name")
-	assetType := payloadString(env.Payload, "asset_type")
+	var fullName, assetType string
+	switch env.FactKind {
+	case gcpcloud.GCPCloudResourceFactKind:
+		fullName = payloadString(env.Payload, "full_resource_name")
+		assetType = payloadString(env.Payload, "asset_type")
+	case gcpcloud.CloudResourceFactKind:
+		fullName = payloadString(env.Payload, "resource_id")
+		assetType = payloadString(env.Payload, "resource_type")
+	default:
+		return resourceEnvelopeKey{}, false
+	}
 	if fullName == "" || assetType == "" {
 		return resourceEnvelopeKey{}, false
 	}
 	return resourceEnvelopeKey{
+		factKind:         env.FactKind,
 		fullResourceName: fullName,
 		assetType:        assetType,
 	}, true
@@ -279,12 +290,16 @@ func preferResourceEnvelope(existing, incoming gcpcloud.Envelope) bool {
 }
 
 func preferDuplicateFactEnvelope(existing, incoming gcpcloud.Envelope) bool {
-	existingHasProject := payloadString(existing.Payload, "project_id") != ""
-	incomingHasProject := payloadString(incoming.Payload, "project_id") != ""
+	existingHasProject := payloadHasAccountOrProject(existing.Payload)
+	incomingHasProject := payloadHasAccountOrProject(incoming.Payload)
 	if incomingHasProject != existingHasProject {
 		return incomingHasProject
 	}
 	return incoming.ObservedAt.After(existing.ObservedAt)
+}
+
+func payloadHasAccountOrProject(payload map[string]any) bool {
+	return payloadString(payload, "project_id") != "" || payloadString(payload, "account_id") != ""
 }
 
 func isResourceContentFamily(payload map[string]any) bool {
@@ -299,16 +314,16 @@ func resourceRichnessScore(payload map[string]any) int {
 	if payloadHasMapEntries(payload["attributes"]) {
 		score += 100
 	}
-	if payloadHasMapEntries(payload["labels"]) {
+	if payloadHasMapEntries(payload["labels"]) || payloadHasMapEntries(payload["tags"]) {
 		score += 20
 	}
 	if payloadHasSliceEntries(payload["correlation_anchors"]) {
 		score += 10
 	}
-	if payloadString(payload, "location") != "" {
+	if payloadString(payload, "location") != "" || payloadString(payload, "region") != "" {
 		score += 5
 	}
-	if payloadString(payload, "display_name") != "" {
+	if payloadString(payload, "display_name") != "" || payloadString(payload, "name") != "" {
 		score += 5
 	}
 	if payloadString(payload, "state") != "" {

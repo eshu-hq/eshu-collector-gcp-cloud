@@ -70,11 +70,11 @@ func loadManifest(t *testing.T) manifestFile {
 	return manifest
 }
 
-// gcpEmittedFacts is the emission contract: every gcp_* kind the gcpruntime
-// Source can emit, with the schema version pinned in gcpcloud/kinds.go.
-// gcp_cloud_resource rides at 1.1.0; every other family rides at 1.0.0.
-// Confidence is reported: the envelope builders record facts returned by
-// the GCP APIs as reported.
+// gcpEmittedFacts is the emission contract: every legacy gcp_* kind and
+// canonical cloud.* kind the gcpruntime Source can emit, with the schema
+// versions pinned in gcpcloud/kinds.go. gcp_cloud_resource rides at 1.1.0;
+// every other family rides at 1.0.0. Confidence is reported: the envelope
+// builders record facts returned by the GCP APIs as reported.
 var gcpEmittedFacts = []manifestFact{
 	{Kind: "gcp_cloud_resource", SchemaVersions: []string{"1.1.0"}, SourceConfidence: []string{"reported"}},
 	{Kind: "gcp_cloud_relationship", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
@@ -86,6 +86,11 @@ var gcpEmittedFacts = []manifestFact{
 	{Kind: "gcp_iam_trust_policy", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
 	{Kind: "gcp_iam_permission_policy", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
 	{Kind: "gcp_collection_warning", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
+	{Kind: "cloud.resource", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
+	{Kind: "cloud.relationship", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
+	{Kind: "cloud.dns_record", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
+	{Kind: "cloud.tag_observation", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
+	{Kind: "cloud.warning", SchemaVersions: []string{"1.0.0"}, SourceConfidence: []string{"reported"}},
 }
 
 // TestManifestReleaseProvenance proves releases are reproducible and the

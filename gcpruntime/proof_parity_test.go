@@ -104,13 +104,11 @@ func TestExtractedParityMatchesFixturePack(t *testing.T) {
 		if len(envelopes) == 0 {
 			t.Fatalf("live scope %q has no facts", expected.ScopeID)
 		}
-		kinds := map[string]int{}
+		legacyKinds := map[string]int{}
+		canonicalKinds := map[string]int{}
 		keys := make([]string, 0, len(envelopes))
 		attrs := make(map[string]string, len(envelopes))
 		for _, envelope := range envelopes {
-			kinds[envelope.FactKind]++
-			keys = append(keys, envelope.StableFactKey)
-			attrs[envelope.StableFactKey] = proofAttrKey(envelope)
 			if envelope.GenerationID != collected.Generation.GenerationID {
 				t.Fatalf("live fact generation %q != scope generation %q", envelope.GenerationID, collected.Generation.GenerationID)
 			}
@@ -123,16 +121,41 @@ func TestExtractedParityMatchesFixturePack(t *testing.T) {
 			if envelope.CollectorKind != proofWantCollectorKind(envelope.FactKind) {
 				t.Fatalf("CollectorKind = %q, want %q for kind %q", envelope.CollectorKind, proofWantCollectorKind(envelope.FactKind), envelope.FactKind)
 			}
+			if isCanonicalCloudKind(envelope.FactKind) {
+				if envelope.SchemaVersion != gcpcloud.CloudSchemaVersionV1 {
+					t.Fatalf("canonical %q SchemaVersion = %q, want %q", envelope.FactKind, envelope.SchemaVersion, gcpcloud.CloudSchemaVersionV1)
+				}
+				canonicalKinds[envelope.FactKind]++
+				continue
+			}
+			legacyKinds[envelope.FactKind]++
+			keys = append(keys, envelope.StableFactKey)
+			attrs[envelope.StableFactKey] = proofAttrKey(envelope)
 		}
 		slices.Sort(keys)
-		if !maps.Equal(kinds, expected.Kinds) {
-			t.Fatalf("live kinds = %v, want %v", kinds, expected.Kinds)
+		if !maps.Equal(legacyKinds, expected.Kinds) {
+			t.Fatalf("live legacy kinds = %v, want %v", legacyKinds, expected.Kinds)
 		}
 		if !slices.Equal(keys, expected.Keys) {
 			t.Fatalf("live stable keys differ from pack for scope %q", expected.ScopeID)
 		}
 		if !maps.Equal(attrs, expected.Attrs) {
 			t.Fatalf("live boundary attributes differ from pack for scope %q", expected.ScopeID)
+		}
+		wantCanonical := map[string]int{}
+		for legacyKind, canonicalKind := range map[string]string{
+			gcpcloud.GCPCloudResourceFactKind:     gcpcloud.CloudResourceFactKind,
+			gcpcloud.GCPCloudRelationshipFactKind: gcpcloud.CloudRelationshipFactKind,
+			gcpcloud.GCPDNSRecordFactKind:         gcpcloud.CloudDNSRecordFactKind,
+			gcpcloud.GCPTagObservationFactKind:    gcpcloud.CloudTagObservationFactKind,
+			gcpcloud.GCPCollectionWarningFactKind: gcpcloud.CloudWarningFactKind,
+		} {
+			if n := legacyKinds[legacyKind]; n > 0 {
+				wantCanonical[canonicalKind] = n
+			}
+		}
+		if !maps.Equal(canonicalKinds, wantCanonical) {
+			t.Fatalf("live canonical kinds for scope %q = %v, want %v", expected.ScopeID, canonicalKinds, wantCanonical)
 		}
 	}
 	if yielded != len(scopes) {
@@ -153,4 +176,8 @@ func TestExtractedParityMatchesFixturePack(t *testing.T) {
 			t.Fatalf("pack covers no %q fact; parity pack must span all 7 live kinds", kind)
 		}
 	}
+}
+
+func isCanonicalCloudKind(kind string) bool {
+	return slices.Contains(gcpcloud.CanonicalCloudFactKinds(), kind)
 }

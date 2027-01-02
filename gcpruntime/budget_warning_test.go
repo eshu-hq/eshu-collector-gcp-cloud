@@ -39,8 +39,18 @@ func TestTruncationWarningEnvelopeAndHelpers(t *testing.T) {
 	if env.FactKind != gcpcloud.GCPCollectionWarningFactKind {
 		t.Fatalf("FactKind = %q, want %q", env.FactKind, gcpcloud.GCPCollectionWarningFactKind)
 	}
+	pair, err := TruncationWarningEnvelopes(snap, 0)
+	if err != nil {
+		t.Fatalf("TruncationWarningEnvelopes(snap, 0) error = %v", err)
+	}
+	if len(pair) != 2 || pair[0].FactKind != gcpcloud.GCPCollectionWarningFactKind || pair[1].FactKind != gcpcloud.CloudWarningFactKind {
+		t.Fatalf("TruncationWarningEnvelopes kinds = %+v, want [gcp_collection_warning cloud.warning]", pair)
+	}
 	if !HasWarningEnvelope([]gcpcloud.Envelope{env}) {
-		t.Fatal("HasWarningEnvelope = false, want true")
+		t.Fatal("HasWarningEnvelope(legacy) = false, want true")
+	}
+	if !HasWarningEnvelope([]gcpcloud.Envelope{pair[1]}) {
+		t.Fatal("HasWarningEnvelope(canonical) = false, want true")
 	}
 	if HasWarningEnvelope([]gcpcloud.Envelope{{FactKind: gcpcloud.GCPCloudResourceFactKind}}) {
 		t.Fatal("HasWarningEnvelope = true for non-warning envelope, want false")
@@ -54,6 +64,9 @@ func TestTruncationWarningEnvelopeAndHelpers(t *testing.T) {
 	}
 	if _, err := TruncationWarningEnvelope(badSnap, 2); err == nil {
 		t.Fatal("TruncationWarningEnvelope(badSnap) error = nil, want error")
+	}
+	if _, err := TruncationWarningEnvelopes(badSnap, 2); err == nil {
+		t.Fatal("TruncationWarningEnvelopes(badSnap) error = nil, want error")
 	}
 	if got := parentScopeIDFromScopeID("too-short"); got != "" {
 		t.Fatalf("parentScopeIDFromScopeID(too-short) = %q, want empty", got)

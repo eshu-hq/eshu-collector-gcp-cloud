@@ -60,11 +60,11 @@ func fitSnapshotToBudgets(claim sdk.Claim, snapshot gcpruntime.CollectedSnapshot
 	}
 	snapshot.Partial = true
 	if !gcpruntime.HasWarningEnvelope(snapshot.Envelopes) {
-		warning, err := gcpruntime.TruncationWarningEnvelope(snapshot, claimFencingToken(claim))
+		warnings, err := gcpruntime.TruncationWarningEnvelopes(snapshot, claimFencingToken(claim))
 		if err != nil {
 			return gcpruntime.CollectedSnapshot{}, err
 		}
-		snapshot.Envelopes = append(snapshot.Envelopes, warning)
+		snapshot.Envelopes = append(snapshot.Envelopes, warnings...)
 	}
 	for {
 		overRecords = limits.MaxRecordsPerClaim > 0 && len(snapshot.Envelopes) > limits.MaxRecordsPerClaim
@@ -100,7 +100,7 @@ func snapshotResultOverBytes(claim sdk.Claim, snapshot gcpruntime.CollectedSnaps
 
 func dropLastNonWarning(envelopes []gcpcloud.Envelope) []gcpcloud.Envelope {
 	for i := len(envelopes) - 1; i >= 0; i-- {
-		if envelopes[i].FactKind != gcpcloud.GCPCollectionWarningFactKind {
+		if !gcpcloud.IsWarningFactKind(envelopes[i].FactKind) {
 			return append(envelopes[:i:i], envelopes[i+1:]...)
 		}
 	}

@@ -271,7 +271,7 @@ func assertPartialResult(t *testing.T, claim sdkcollector.Claim, collected Colle
 	}
 	warnings := 0
 	for _, envelope := range collected.Envelopes {
-		if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
+		if gcpcloud.IsWarningFactKind(envelope.FactKind) {
 			warnings++
 		}
 	}

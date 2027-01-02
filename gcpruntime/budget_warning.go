@@ -11,12 +11,37 @@ import (
 	"github.com/eshu-hq/eshu-collector-gcp-cloud/gcpcloud/catalog"
 )
 
-// TruncationWarningEnvelope builds the gcp_collection_warning fact that
+// TruncationWarningEnvelope builds the legacy gcp_collection_warning fact that
 // marks claim-level record or byte truncation. A partial result must carry
-// it so WarningCount is never zero on a truncated claim. The boundary is
-// rebuilt from the snapshot scope identity, so the warning joins the same
-// generation as the facts it truncates.
+// warning evidence so WarningCount is never zero on a truncated claim. The
+// boundary is rebuilt from the snapshot scope identity, so the warning joins
+// the same generation as the facts it truncates.
 func TruncationWarningEnvelope(snap CollectedSnapshot, fencingToken int64) (gcpcloud.Envelope, error) {
+	obs := truncationWarningObservation(snap, fencingToken)
+	envelope, err := gcpcloud.NewCollectionWarningEnvelope(obs)
+	if err != nil {
+		return gcpcloud.Envelope{}, fmt.Errorf("build truncation warning: %w", err)
+	}
+	return envelope, nil
+}
+
+// TruncationWarningEnvelopes builds both the legacy gcp_collection_warning and
+// canonical cloud.warning facts that mark claim-level record or byte
+// truncation.
+func TruncationWarningEnvelopes(snap CollectedSnapshot, fencingToken int64) ([]gcpcloud.Envelope, error) {
+	obs := truncationWarningObservation(snap, fencingToken)
+	legacy, err := gcpcloud.NewCollectionWarningEnvelope(obs)
+	if err != nil {
+		return nil, fmt.Errorf("build truncation warning: %w", err)
+	}
+	canonical, err := gcpcloud.NewCanonicalCloudWarningEnvelope(obs)
+	if err != nil {
+		return nil, fmt.Errorf("build canonical truncation warning: %w", err)
+	}
+	return []gcpcloud.Envelope{legacy, canonical}, nil
+}
+
+func truncationWarningObservation(snap CollectedSnapshot, fencingToken int64) gcpcloud.WarningObservation {
 	if fencingToken <= 0 {
 		fencingToken = 1
 	}
@@ -32,25 +57,21 @@ func TruncationWarningEnvelope(snap CollectedSnapshot, fencingToken int64) (gcpc
 		FencingToken:        fencingToken,
 		ObservedAt:          snap.Generation.ObservedAt,
 	}
-	envelope, err := gcpcloud.NewCollectionWarningEnvelope(gcpcloud.WarningObservation{
+	return gcpcloud.WarningObservation{
 		Boundary:    boundary,
 		WarningKind: catalog.WarningKindQuota,
 		Outcome:     catalog.OutcomePartial,
 		Reason:      "claim budget exceeded; facts truncated to fit page budget",
 		Retryable:   true,
 		SourceURI:   "cai://assets.list",
-	})
-	if err != nil {
-		return gcpcloud.Envelope{}, fmt.Errorf("build truncation warning: %w", err)
 	}
-	return envelope, nil
 }
 
 // HasWarningEnvelope reports whether envelopes already carry a
-// gcp_collection_warning fact.
+// gcp_collection_warning or cloud.warning fact.
 func HasWarningEnvelope(envelopes []gcpcloud.Envelope) bool {
 	for _, envelope := range envelopes {
-		if envelope.FactKind == gcpcloud.GCPCollectionWarningFactKind {
+		if gcpcloud.IsWarningFactKind(envelope.FactKind) {
 			return true
 		}
 	}

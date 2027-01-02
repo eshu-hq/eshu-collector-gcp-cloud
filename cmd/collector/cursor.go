@@ -41,7 +41,7 @@ const (
 	// cursorDigestVersion names the digest algorithm the cursor value was
 	// computed with. Bump it whenever ContentDigest or the emitted fact
 	// shape changes, so every stored cursor misses and forces a full emit.
-	cursorDigestVersion = "gcp-cloud-cursor-v1"
+	cursorDigestVersion = "gcp-cloud-cursor-v2"
 	// cursorUnconfirmedSentinel is emitted as cursor_value (hold=false,
 	// empty metadata) on any committed partial or degraded complete result
 	// so any prior clean digest in collector_scope_cursors is overwritten
@@ -229,7 +229,7 @@ func degradedResult(result sdk.Result) bool {
 		}
 	}
 	for _, fact := range result.Facts {
-		if fact.Kind == gcpcloud.GCPCollectionWarningFactKind {
+		if gcpcloud.IsWarningFactKind(fact.Kind) {
 			return true
 		}
 	}

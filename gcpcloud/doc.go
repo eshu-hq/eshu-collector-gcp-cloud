@@ -8,7 +8,9 @@
 // callers parse CAI assets.list or searchAllResources JSON into observations and
 // the package normalizes, redacts, and emits gcp_cloud_resource,
 // gcp_cloud_relationship, gcp_tag_observation, gcp_iam_policy_observation,
-// gcp_dns_record, gcp_image_reference, and gcp_collection_warning facts. From the
+// gcp_dns_record, gcp_image_reference, and gcp_collection_warning facts alongside
+// the additive canonical cloud.resource, cloud.relationship, cloud.dns_record,
+// cloud.tag_observation, and cloud.warning facts. From the
 // same IAM bindings it also emits the secrets/IAM mirror (gcp_iam_principal,
 // gcp_iam_trust_policy, gcp_iam_permission_policy) for service-account grantees
 // and ServiceAccount impersonation bindings so the reducer can correlate GCP IAM

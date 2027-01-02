@@ -11,7 +11,7 @@ go run ./cmd/collector --input testdata/complete.json
 ```
 
 Exits `0`, logs one `collector health:` JSON line to stderr, and writes a
-`complete` `collector-sdk/v1alpha1` result to stdout with 4 facts (no Google
+`complete` `collector-sdk/v1alpha1` result to stdout with 8 facts (no Google
 Cloud account or credentials required).
 
 ## Seed and install
@@ -81,7 +81,7 @@ The collector strips `host_scope_cursor` before decoding config. Malformed or
 oversized values log `cursor_decision: ignored_invalid` and run a full scan
 (never terminal). Clean cursors use the content digest with metadata guards
 `config_fingerprint` (SHA-256 of non-secret scope/source/limit config),
-`digest_version` (`gcp-cloud-cursor-v1`), and `full_at` (< 24 h).
+`digest_version` (`gcp-cloud-cursor-v2`), and `full_at` (< 24 h).
 
 | Outcome | Facts | `cursor` on stdout | `cursor_decision` |
 |---|---|---|---|
@@ -92,8 +92,9 @@ oversized values log `cursor_decision: ignored_invalid` and run a full scan
 
 ## Facts emitted
 
-Mirrors `spec.emittedFacts` in [manifest.yaml](../manifest.yaml) (10 fact kinds,
-reported confidence):
+Mirrors `spec.emittedFacts` in [manifest.yaml](../manifest.yaml) (15 fact kinds,
+reported confidence — 10 legacy `gcp_*` kinds plus 5 additive canonical
+`cloud.*` kinds):
 
 - `gcp_cloud_resource`
 - `gcp_cloud_relationship`
@@ -105,6 +106,11 @@ reported confidence):
 - `gcp_iam_principal`
 - `gcp_iam_trust_policy`
 - `gcp_iam_permission_policy`
+- `cloud.resource`
+- `cloud.relationship`
+- `cloud.dns_record`
+- `cloud.tag_observation`
+- `cloud.warning`
 
 ## Operations, budget, and troubleshooting
 
@@ -125,7 +131,7 @@ reported confidence):
 | Dependency | Version or contract | Where pinned |
 |---|---|---|
 | `github.com/eshu-hq/eshu-sdk/collector` | `v0.6.1` | [go.mod](../go.mod) |
-| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.4.0` | [go.mod](../go.mod) |
+| `github.com/eshu-hq/eshu-sdk/factschema` | `v0.5.0` | [go.mod](../go.mod) |
 | `github.com/eshu-hq/eshu-sdk/otel` | `v0.1.0` | [go.mod](../go.mod) |
 | Host protocol | `collector-sdk/v1alpha1` (`host_scope_cursor` extension), `process` adapter | [manifest.yaml](../manifest.yaml) |
 

@@ -21,7 +21,7 @@ Run one claim against the checked-in fixture (no Google Cloud account or credent
 go run ./cmd/collector --input testdata/complete.json
 ```
 
-This exits `0`, logs one `collector health:` JSON line to stderr, and writes a `complete` `collector-sdk/v1alpha1` result to stdout containing 4 facts (`2` `gcp_cloud_resource` and `2` `gcp_tag_observation`, with HMAC-redacted tag values and startup-script secrets stripped).
+This exits `0`, logs one `collector health:` JSON line to stderr, and writes a `complete` `collector-sdk/v1alpha1` result to stdout containing 8 facts (`2` `gcp_cloud_resource`, `2` `cloud.resource`, `2` `gcp_tag_observation`, and `2` `cloud.tag_observation`, with HMAC-redacted tag values and startup-script secrets stripped).
 
 To test the host stdio contract locally with the same fixture, see [Deployment](docs/deployment.md#quickstart). For live Google Cloud activations, start from [config.example.json](config.example.json) and bind the least-privilege read-only IAM roles documented in [GCP read-only IAM](docs/reference/gcp-readonly-iam.md) (`roles/cloudasset.viewer`, plus opt-in `roles/resourcemanager.tagViewer` when Resource Manager tags are enabled).
 

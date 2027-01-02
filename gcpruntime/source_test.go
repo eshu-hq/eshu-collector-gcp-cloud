@@ -227,8 +227,8 @@ func TestSourceIdempotentReEmission(t *testing.T) {
 
 	first := build()
 	second := build()
-	if len(first) != 5 {
-		t.Fatalf("expected 5 facts, got %d", len(first))
+	if len(first) != 10 {
+		t.Fatalf("expected 10 facts (5 legacy + 5 canonical), got %d", len(first))
 	}
 	if !equalStrings(first, second) {
 		t.Fatalf("re-emission not idempotent:\n%v\n%v", first, second)
