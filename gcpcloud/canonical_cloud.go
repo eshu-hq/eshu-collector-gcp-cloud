@@ -296,13 +296,14 @@ func NewCanonicalCloudTagObservationEnvelope(obs TagObservation, key redact.Key)
 	})
 
 	projectID := strings.TrimSpace(ProjectIDFromFullName(fullName))
+	ancestry := NormalizeAncestry(obs.Ancestors)
 	tagCount := int64(len(fingerprints))
 	payload, err := factschema.EncodeCloudTagObservation(cloudv1.TagObservation{
 		Provider:               catalog.CollectorKind,
 		ResourceID:             fullName,
 		ResourceType:           assetType,
 		TagValueFingerprints:   fingerprints,
-		AccountID:              optionalStringPtr(canonicalAccountID(projectID, "", obs.Boundary.ParentScopeID)),
+		AccountID:              optionalStringPtr(canonicalAccountID(projectID, ancestry.ProjectNumber, obs.Boundary.ParentScopeID)),
 		Region:                 optionalStringPtr(obs.Boundary.LocationBucket),
 		NormalizedResourceID:   stringPtr(fullName),
 		ServiceKind:            optionalStringPtr(canonicalServiceKind(assetType, obs.Boundary.AssetTypeFamily)),

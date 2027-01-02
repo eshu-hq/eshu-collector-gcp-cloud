@@ -63,6 +63,7 @@ func tagObservationFromPage(
 		Boundary:         boundary,
 		FullResourceName: resource.Name,
 		AssetType:        resource.AssetType,
+		Ancestors:        resource.Ancestors,
 		Tags:             page.Tags,
 		SourceKind:       strings.TrimSpace(sourceKind),
 		InheritanceState: page.InheritanceState,

@@ -480,7 +480,7 @@
       "kind": "cloud.tag_observation",
       "observed_at": "2000-01-01T00:00:00Z",
       "payload": {
-        "account_id": "example-project",
+        "account_id": "123456789",
         "normalized_resource_id": "//storage.googleapis.com/projects/_/buckets/example-bucket",
         "provider": "gcp",
         "provider_time": "2026-06-09T11:50:00Z",
@@ -1343,7 +1343,7 @@
     }
   ],
   "generation": {
-    "freshness_hint": "gcp:b3e445874653ab77a1a90a76dd063b13c708b3bfc7e2d13a82aaf4ab5c37c2ec",
+    "freshness_hint": "gcp:c7f984ffc1ad8e40f02eaa87945194727b48000fb00af06b8064294bfb91f136",
     "id": "canonical-generation-f033e130106256fe",
     "observed_at": "2000-01-01T00:00:00Z"
   },
@@ -1354,7 +1354,7 @@
       "class": "warning",
       "fact_count": 32,
       "partial": true,
-      "warning_count": 2
+      "warning_count": 1
     }
   ]
 }

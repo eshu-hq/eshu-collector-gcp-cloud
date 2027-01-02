@@ -78,9 +78,35 @@ func fitSnapshotToBudgets(claim sdk.Claim, snapshot gcpruntime.CollectedSnapshot
 		before := len(snapshot.Envelopes)
 		snapshot.Envelopes = dropLastNonWarning(snapshot.Envelopes)
 		if len(snapshot.Envelopes) == before {
-			return snapshot, nil
+			// Under tight budgets (e.g. maxRecordsPerClaim == 1 or a page cap
+			// that fits one warning fact but not two), drop the paired canonical
+			// cloud.warning while retaining the legacy gcp_collection_warning so
+			// partial coverage still fits within budget.
+			snapshot.Envelopes = dropLastCanonicalWarning(snapshot.Envelopes)
+			if len(snapshot.Envelopes) == before {
+				return snapshot, nil
+			}
 		}
 	}
+}
+
+func dropLastCanonicalWarning(envelopes []gcpcloud.Envelope) []gcpcloud.Envelope {
+	hasLegacy := false
+	for _, env := range envelopes {
+		if env.FactKind == gcpcloud.GCPCollectionWarningFactKind {
+			hasLegacy = true
+			break
+		}
+	}
+	if !hasLegacy {
+		return envelopes
+	}
+	for i := len(envelopes) - 1; i >= 0; i-- {
+		if envelopes[i].FactKind == gcpcloud.CloudWarningFactKind {
+			return append(envelopes[:i:i], envelopes[i+1:]...)
+		}
+	}
+	return envelopes
 }
 
 func snapshotResultOverBytes(claim sdk.Claim, snapshot gcpruntime.CollectedSnapshot, limits ResourceUse) (bool, error) {

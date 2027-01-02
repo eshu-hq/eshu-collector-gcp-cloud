@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,51 @@ func TestCanonicalCloudWarningCursorBudgetDedupeAndTelemetry(t *testing.T) {
 		}
 		if legacyWarn != 1 || canonicalWarn != 1 {
 			t.Fatalf("truncation warnings = (legacy=%d, canonical=%d), want (1, 1)", legacyWarn, canonicalWarn)
+		}
+
+		// Tight MaxRecordsPerClaim=1 drops the paired cloud.warning so the legacy
+		// gcp_collection_warning still fits within the 1-record cap.
+		limitsOne := collector.DefaultResourceUse()
+		limitsOne.MaxRecordsPerClaim = 1
+		fittedOne, err := fitSnapshotToBudgets(claim, snap, limitsOne)
+		if err != nil {
+			t.Fatalf("fitSnapshotToBudgets(maxRecords=1) error = %v", err)
+		}
+		if !fittedOne.Partial || len(fittedOne.Envelopes) != 1 || fittedOne.Envelopes[0].FactKind != gcpcloud.GCPCollectionWarningFactKind {
+			t.Fatalf("maxRecords=1 fitted = (partial=%v, len=%d, kinds=%v), want partial with 1 legacy warning",
+				fittedOne.Partial, len(fittedOne.Envelopes), fittedOne.Envelopes)
+		}
+
+		// Tight MaxPageBytes that fits one warning fact but not two also drops
+		// the paired cloud.warning so the result remains partial rather than terminal.
+		oneRes, err := gcpruntime.ToSDKResult(claim, fittedOne)
+		if err != nil {
+			t.Fatalf("ToSDKResult(one) error = %v", err)
+		}
+		oneBytes, err := json.Marshal(oneRes)
+		if err != nil {
+			t.Fatalf("marshal(one) error = %v", err)
+		}
+		twoRes, err := gcpruntime.ToSDKResult(claim, fitted)
+		if err != nil {
+			t.Fatalf("ToSDKResult(two) error = %v", err)
+		}
+		twoBytes, err := json.Marshal(twoRes)
+		if err != nil {
+			t.Fatalf("marshal(two) error = %v", err)
+		}
+		if len(oneBytes) >= len(twoBytes) {
+			t.Fatalf("expected 1-warning result (%d B) < 2-warning result (%d B)", len(oneBytes), len(twoBytes))
+		}
+		limitsBytes := collector.DefaultResourceUse()
+		limitsBytes.MaxPageBytes = len(oneBytes)
+		fittedBytes, err := fitSnapshotToBudgets(claim, snap, limitsBytes)
+		if err != nil {
+			t.Fatalf("fitSnapshotToBudgets(tightMaxPageBytes) error = %v", err)
+		}
+		if !fittedBytes.Partial || len(fittedBytes.Envelopes) != 1 || fittedBytes.Envelopes[0].FactKind != gcpcloud.GCPCollectionWarningFactKind {
+			t.Fatalf("tightMaxPageBytes fitted = (partial=%v, len=%d), want partial with 1 legacy warning",
+				fittedBytes.Partial, len(fittedBytes.Envelopes))
 		}
 	})
 

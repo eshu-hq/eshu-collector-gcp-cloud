@@ -224,6 +224,7 @@ func (g *Generation) tagObservationEnvelopes(obs ResourceObservation) ([]Envelop
 		Boundary:         g.boundary,
 		FullResourceName: obs.Name,
 		AssetType:        obs.AssetType,
+		Ancestors:        obs.Ancestors,
 		Tags:             obs.Labels,
 		SourceKind:       catalog.TagSourceKindLabel,
 		UpdateTime:       obs.UpdateTime,

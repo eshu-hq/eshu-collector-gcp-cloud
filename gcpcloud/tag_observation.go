@@ -27,6 +27,10 @@ type TagObservation struct {
 	FullResourceName string
 	// AssetType is the CAI asset type of the resource.
 	AssetType string
+	// Ancestors carries the parent resource's CAI ancestor chain so canonical
+	// cloud.tag_observation resolves the same account_id (project number) as
+	// its sibling cloud.resource fact.
+	Ancestors []string
 	// Tags maps tag key -> raw tag value; every value is fingerprinted.
 	Tags map[string]string
 	// SourceKind is the bounded tag source (e.g. "direct", "effective").
